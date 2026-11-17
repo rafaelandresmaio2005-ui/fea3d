@@ -12,6 +12,7 @@ A versão de referência da especificação é a online, editável: https://clau
 | `ambiente/` | `setup_mac.sh` e `requirements.in` da stack PySide6 |
 | `src/fea3d/` | Código: `core` (cálculo, sem Qt), `compute` (processo de cálculo, sem Qt) e `ui` (PySide6) |
 | `tests/` | Testes `pytest`, com a mesma estrutura de pastas de `src/fea3d/` |
+| `amostras/` | Ficheiros reais do slicer para testes locais; fora do Git, porque são modelos de terceiros |
 | `examples/` | Projeto de exemplo em YAML (`bracket_project.yaml`, usado pelos testes) e uma placa com furo em STL para o seletor de faces |
 | `pyproject.toml` | Pacote, dependências e configuração do ruff e do pytest |
 | `.github/workflows/ci.yml` | CI no GitHub Actions: instala com `setup_mac.sh` e corre ruff e pytest em macOS arm64 |
@@ -22,6 +23,7 @@ A versão de referência da especificação é a online, editável: https://clau
 - **Tarefas:** passam para o "Rafael Andrés Maio workspace", importadas a partir dos CSV; já não ficam no workspace do Nexus.
 - **Tarefas renomeadas:** 6 tarefas passaram de Tauri/FastAPI/sidecar para a stack PySide6, e a internacionalização passou da F2 para a F1.
 - **Instalação:** `setup_mac.sh` refeito para PySide6 + PyVistaQt + PySide6-QtAds, sem Node, Rust nem Tauri.
+- **Marcadores do G-code (pedido 05):** o Bambu Studio 02.08.04 numa P2S não escreve `;TYPE`, `;WIDTH`, `;HEIGHT` nem `;LAYER_CHANGE` (nomes do Orca/PrusaSlicer). Escreve `; FEATURE:`, `; LINE_WIDTH:`, `; LAYER_HEIGHT:`, `; CHANGE_LAYER` e `; Z_HEIGHT:`, e repete `; LAYER_HEIGHT` dentro da camada (ironing, pontes). O leitor aceita os dois dialetos. Ver `fea3d-inspect ficheiro.gcode.3mf`.
 
 ## Instalar o ambiente
 

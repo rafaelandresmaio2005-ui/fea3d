@@ -46,6 +46,9 @@ dependencies = [
     "jinja2",
 ]
 
+[project.scripts]
+fea3d-inspect = "fea3d.core.slicer.inspect:main"
+
 [project.optional-dependencies]
 dev = ["pytest", "ruff"]
 

@@ -17,3 +17,6 @@ htmlcov/
 .vscode/
 .idea/
 .DS_Store
+
+# Real slicer files for local tests (third-party models; licences may forbid sharing)
+amostras/
