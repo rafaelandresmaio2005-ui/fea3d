@@ -121,10 +121,15 @@ PROJECT_MODEL_SETTINGS = """\
     <part id="2" subtype="modifier_part">
       <metadata key="name" value="Generic-Cube"/>
       <metadata key="wall_loops" value="5"/>
+      <metadata key="source_offset_x" value="12.5"/>
     </part>
   </object>
   <plate>
     <metadata key="plater_id" value="1"/>
+    <model_instance>
+      <metadata key="object_id" value="2"/>
+      <metadata key="instance_id" value="0"/>
+    </model_instance>
   </plate>
 </config>
 """

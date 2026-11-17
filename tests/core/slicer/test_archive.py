@@ -44,6 +44,8 @@ def test_project_3mf_with_modifier(project_3mf):
         "modifier_part 'Generic-Cube'": "",
         "modifier_part 'Generic-Cube': wall_loops": "5",
     }
+    assert obj.filament == 1
+    assert obj.plates == [1]
 
 
 def test_plain_gcode(orca_gcode):

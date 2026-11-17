@@ -45,6 +45,10 @@ class ObjectInfo:
     parts: int = 0
     #: Settings changed for this object only (modifiers and per-object overrides).
     overrides: dict[str, str] = field(default_factory=dict)
+    #: Filament slot (1-based), from the object's "extruder" metadata.
+    filament: int | None = None
+    #: Plates holding an instance of this object.
+    plates: list[int] = field(default_factory=list)
 
 
 @dataclass
@@ -195,14 +199,38 @@ def _plates(root: ElementTree.Element) -> list[Plate]:
     return plates
 
 
-_NOT_OVERRIDES = {"name", "extruder", "source_file", "source_object_id", "source_volume_id"}
+_NOT_OVERRIDES = {"name", "extruder", "matrix"}
+
+
+def _is_override(key: str) -> bool:
+    # source_* keys only record where a part came from (file, object, offset).
+    return key not in _NOT_OVERRIDES and not key.startswith("source_")
+
+
+def _int(text: str | None) -> int | None:
+    try:
+        return int(text) if text is not None else None
+    except ValueError:
+        return None
+
+
+def _plates_by_object(root: ElementTree.Element) -> dict[str, list[int]]:
+    found: dict[str, list[int]] = {}
+    for plate in root.iter("plate"):
+        index = _int(_metadata(plate).get("plater_id"))
+        for instance in plate.iter("model_instance"):
+            object_id = _metadata(instance).get("object_id")
+            if object_id is not None and index is not None:
+                found.setdefault(object_id, []).append(index)
+    return found
 
 
 def _objects(root: ElementTree.Element) -> list[ObjectInfo]:
+    plates = _plates_by_object(root)
     objects = []
     for element in root.iter("object"):
         meta = _metadata(element)
-        overrides = {k: v for k, v in meta.items() if k not in _NOT_OVERRIDES}
+        overrides = {k: v for k, v in meta.items() if _is_override(k)}
         parts = element.findall("part")
         for part in parts:
             # Bambu and Orca mark modifiers with subtype="modifier_part" (also
@@ -214,8 +242,16 @@ def _objects(root: ElementTree.Element) -> list[ObjectInfo]:
             label = f"{kind} '{part_meta.get('name', '?')}'"
             overrides[label] = ""
             for key, value in part_meta.items():
-                if key not in _NOT_OVERRIDES | {"matrix"}:
+                if _is_override(key):
                     overrides[f"{label}: {key}"] = value
         name = meta.get("name", f"object {element.get('id', '?')}")
-        objects.append(ObjectInfo(name, len(parts), overrides))
+        objects.append(
+            ObjectInfo(
+                name,
+                len(parts),
+                overrides,
+                filament=_int(meta.get("extruder")),
+                plates=sorted(plates.get(element.get("id", ""), [])),
+            )
+        )
     return objects

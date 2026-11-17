@@ -101,9 +101,17 @@ def format_report(info: SlicerFile, all_settings: bool = False) -> str:
         out.append(f"Mesh files: {', '.join(info.mesh_files)}")
     if info.objects:
         out.append(f"Objects ({len(info.objects)}):")
+        types = info.settings.get("filament_type")
         for obj in info.objects:
-            parts = f", {obj.parts} part(s)" if obj.parts else ""
-            out.append(f"  {obj.name}{parts}")
+            details = [f"{obj.parts} part(s)"] if obj.parts else []
+            if obj.filament is not None:
+                kind = ""
+                if isinstance(types, list) and 0 < obj.filament <= len(types):
+                    kind = f" ({types[obj.filament - 1]})"
+                details.append(f"filament {obj.filament}{kind}")
+            if obj.plates:
+                details.append("plate " + ", ".join(map(str, obj.plates)))
+            out.append(f"  {obj.name}" + (f": {', '.join(details)}" if details else ""))
             out += [f"      {k}" + (f" = {v}" if v else "") for k, v in obj.overrides.items()]
     for filament in info.filaments_used:
         out.append(

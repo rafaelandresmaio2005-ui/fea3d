@@ -48,4 +48,9 @@ def test_project_file_has_settings_and_objects(path):
     info = read_slicer_file(path)
     assert info.kind == "project 3MF"
     assert info.settings
+    assert info.mesh_files
     assert info.objects
+    for obj in info.objects:
+        assert obj.parts >= 1
+        assert obj.filament is not None
+        assert obj.plates, f"{obj.name} is on no plate"

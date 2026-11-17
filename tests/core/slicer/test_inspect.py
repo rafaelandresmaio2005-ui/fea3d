@@ -24,7 +24,7 @@ def test_project_report_lists_overrides(project_3mf, capsys):
     assert main([str(project_3mf)]) == 0
     out = capsys.readouterr().out
     assert "part.3mf: project 3MF" in out
-    assert "bracket.stl, 2 part(s)" in out
+    assert "bracket.stl: 2 part(s), filament 1, plate 1" in out
     assert "modifier_part 'Generic-Cube': wall_loops = 5" in out
 
 
