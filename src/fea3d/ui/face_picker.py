@@ -74,7 +74,9 @@ class FacePickerWindow(QMainWindow):
 
     def _build_panel(self) -> QWidget:
         panel = QWidget()
-        panel.setFixedWidth(320)
+        # No fixed width and no word wrap: in a form, a wrapped second line gets hidden,
+        # so the panel widens to fit the longest value instead.
+        panel.setMinimumWidth(320)
         column = QVBoxLayout(panel)
 
         open_button = QPushButton(self.tr("Open STL..."))
@@ -95,7 +97,6 @@ class FacePickerWindow(QMainWindow):
         }
         for label in self.labels.values():
             label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-            label.setWordWrap(True)
 
         form = QFormLayout()
         form.addRow(self.tr("File"), self.labels["file"])
@@ -157,7 +158,8 @@ class FacePickerWindow(QMainWindow):
         )
         self.plotter.reset_camera()
 
-        self.labels["file"].setText(name)
+        self.labels["file"].setText(_shorten(name))
+        self.labels["file"].setToolTip(name)
         watertight = "" if surface.mesh.is_watertight else self.tr(" - not closed!")
         self.labels["mesh"].setText(
             self.tr("{n} triangles").format(n=QLocale().toString(surface.n_triangles)) + watertight
@@ -251,6 +253,14 @@ class FacePickerWindow(QMainWindow):
                 arrow = pv.Arrow(start=s.centroid, direction=s.normal, scale=length)
                 self.plotter.add_mesh(arrow, color=NORMAL_COLOR, name="normal", pickable=False)
         self.plotter.render()
+
+
+def _shorten(text: str, limit: int = 32) -> str:
+    """Cut long file names in the middle, so the panel does not grow too wide."""
+    if len(text) <= limit:
+        return text
+    keep = (limit - 1) // 2
+    return text[:keep] + "…" + text[-keep:]
 
 
 def _number(value: float, decimals: int, sign: bool = False) -> str:

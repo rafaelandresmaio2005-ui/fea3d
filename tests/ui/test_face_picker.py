@@ -8,7 +8,7 @@ pytestmark = pytest.mark.gui
 
 QtWidgets = pytest.importorskip("PySide6.QtWidgets")
 
-from PySide6.QtCore import QLocale  # noqa: E402
+from PySide6.QtCore import QLocale, Qt  # noqa: E402
 
 from fea3d.ui.face_picker import FacePickerWindow  # noqa: E402
 
@@ -84,6 +84,31 @@ def test_numbers_follow_the_regional_format(window):
     assert window.labels["area"].text() == "200,000 mm²"
     assert window.labels["normal"].text() == "(+0,0000; +0,0000; +1,0000)"
     assert window.labels["centroid"].text() == "(0,00; 0,00; 15,00) mm"
+
+
+@pytest.mark.parametrize("locale", [ENGLISH, PORTUGUESE])
+def test_panel_values_are_never_cut(app, window, locale):
+    QLocale.setDefault(locale)
+    window.show()
+    triangle = int(np.argmax(window.surface.mesh.face_normals @ np.array([1.0, 2.0, 3.0])))
+    window.pick_triangle(triangle)
+    window.pick_triangle(_triangle_facing(window, (-1, 0, 0)), add=True)
+    app.processEvents()
+    for key, label in window.labels.items():
+        box = label.contentsRect()
+        flags = Qt.TextFlag.TextWordWrap if label.wordWrap() else Qt.AlignmentFlag.AlignLeft
+        needed = label.fontMetrics().boundingRect(box, flags, label.text())
+        assert needed.width() <= box.width(), f"{key}: {label.text()!r} is cut on the right"
+        assert needed.height() <= box.height(), f"{key}: {label.text()!r} is cut at the bottom"
+
+
+def test_long_file_names_are_shortened(window, tmp_path):
+    path = tmp_path / ("a_very_long_part_name_exported_from_the_slicer_" * 2 + ".stl")
+    trimesh.creation.box(extents=(1, 1, 1)).export(path)
+    window.open_file(path)
+    assert len(window.labels["file"].text()) <= 32
+    assert "…" in window.labels["file"].text()
+    assert window.labels["file"].toolTip() == path.name
 
 
 def test_bad_file_shows_an_error_and_keeps_the_part(window, tmp_path, monkeypatch):
