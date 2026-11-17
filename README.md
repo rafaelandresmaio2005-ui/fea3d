@@ -24,6 +24,12 @@ A versão de referência da especificação é a online, editável: https://clau
 - **Tarefas renomeadas:** 6 tarefas passaram de Tauri/FastAPI/sidecar para a stack PySide6, e a internacionalização passou da F2 para a F1.
 - **Instalação:** `setup_mac.sh` refeito para PySide6 + PyVistaQt + PySide6-QtAds, sem Node, Rust nem Tauri.
 - **Marcadores do G-code (pedido 05):** o Bambu Studio 02.08.04 numa P2S não escreve `;TYPE`, `;WIDTH`, `;HEIGHT` nem `;LAYER_CHANGE` (nomes do Orca/PrusaSlicer). Escreve `; FEATURE:`, `; LINE_WIDTH:`, `; LAYER_HEIGHT:`, `; CHANGE_LAYER` e `; Z_HEIGHT:`, e repete `; LAYER_HEIGHT` dentro da camada (ironing, pontes). O leitor aceita os dois dialetos. Ver `fea3d-inspect ficheiro.gcode.3mf`.
+- **Leitor de 3MF (pedido 06):**
+  - O `.gcode.3mf` da Bambu não traz a geometria, por isso a peça tem de vir do 3MF de projeto.
+  - Na P2S, parte da configuração está guardada uma vez por variante de bico ("Direct Drive Standard", "High Flow"...). Por exemplo, `outer_wall_speed = [200, 500, 500]`, e as temperaturas têm 18 valores para 6 filamentos. O leitor escolhe a variante ativa e dá os mesmos valores que o bloco de configuração do G-code.
+  - O `print_speed` do esquema é a velocidade da parede exterior.
+  - Ainda não se aplicam os modificadores por intervalo de altura nem a altura de camada variável. Quando um ficheiro os tem, o leitor avisa.
+  - Ver `fea3d-3mf projeto.3mf`.
 
 ## Instalar o ambiente
 

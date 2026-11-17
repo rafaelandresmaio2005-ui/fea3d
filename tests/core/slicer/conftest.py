@@ -4,6 +4,7 @@ import json
 import zipfile
 
 import pytest
+import trimesh
 
 BAMBU_GCODE = """\
 ; HEADER_BLOCK_START
@@ -196,3 +197,200 @@ def orca_text() -> str:
 @pytest.fixture
 def model_xml() -> str:
     return MODEL_XML
+
+
+# --- Complete 3MF packages that lib3mf can read (pedido 06) ---------------------------------
+
+CORE_NS = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"
+PROD_NS = "http://schemas.microsoft.com/3dmanufacturing/production/2015/06"
+MODEL_REL = "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"
+
+CONTENT_TYPES = """\
+<?xml version="1.0" encoding="UTF-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+ <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+ <Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>
+ <Default Extension="png" ContentType="image/png"/>
+</Types>
+"""
+
+
+def _rels(*targets: str) -> str:
+    items = "".join(
+        f'<Relationship Target="{t}" Id="rel-{i}" Type="{MODEL_REL}"/>'
+        for i, t in enumerate(targets, start=1)
+    )
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        f"{items}</Relationships>"
+    )
+
+
+def box_mesh_xml(object_id: int, size, offset=(0.0, 0.0, 0.0), name: str = "") -> str:
+    """A closed box as a 3MF <object> with its mesh."""
+    box = trimesh.creation.box(extents=size)
+    box.apply_translation(offset)
+    points, faces = box.vertices.tolist(), box.faces.tolist()
+    vertices = "".join(f'<vertex x="{x!r}" y="{y!r}" z="{z!r}"/>' for x, y, z in points)
+    triangles = "".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in faces)
+    label = f' name="{name}"' if name else ""
+    return (
+        f'<object id="{object_id}" type="model"{label}><mesh>'
+        f"<vertices>{vertices}</vertices><triangles>{triangles}</triangles>"
+        "</mesh></object>"
+    )
+
+
+def transform_text(matrix) -> str:
+    """4x4 column-vector matrix as a 3MF transform attribute (row vectors, 12 numbers)."""
+    return " ".join(repr(float(matrix[col, row])) for row in range(4) for col in range(3))
+
+
+def write_3mf(path, root_model: str, files: dict[str, str | bytes] | None = None):
+    """A 3MF package; ``files`` may add 3D/Objects/*.model (linked from the root model)."""
+    files = files or {}
+    objects = sorted(n for n in files if n.startswith("3D/") and n.endswith(".model"))
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("[Content_Types].xml", CONTENT_TYPES)
+        archive.writestr("_rels/.rels", _rels("/3D/3dmodel.model"))
+        archive.writestr("3D/3dmodel.model", root_model)
+        if objects:
+            archive.writestr("3D/_rels/3dmodel.model.rels", _rels(*(f"/{n}" for n in objects)))
+        for name, data in files.items():
+            archive.writestr(name, data)
+    return path
+
+
+#: Bambu Studio style settings: 3 nozzle variants, 2 filaments (PLA and PETG).
+VARIANTS = ["Direct Drive Standard", "Direct Drive High Flow", "Direct Drive E3D High Flow"]
+VARIANT_SETTINGS = {
+    "printer_model": "Bambu Lab P2S",
+    "extruder_type": ["Direct Drive"],
+    "nozzle_volume_type": ["High Flow"],
+    "nozzle_diameter": ["0.4"],
+    "print_extruder_id": ["1", "1", "1"],
+    "print_extruder_variant": VARIANTS,
+    "printer_extruder_id": ["1", "1", "1"],
+    "printer_extruder_variant": VARIANTS,
+    "filament_self_index": ["1", "1", "1", "2", "2", "2"],
+    "filament_extruder_variant": VARIANTS * 2,
+    "filament_settings_id": ["Generic PLA", "Generic PETG"],
+    "filament_type": ["PLA", "PETG"],
+    "filament_max_volumetric_speed": ["12", "20", "22", "10", "18", "20"],
+    "nozzle_temperature": ["220", "230", "230", "250", "260", "260"],
+    "fan_max_speed": ["100", "40"],
+    "curr_bed_type": "Textured PEI Plate",
+    "textured_plate_temp": ["55", "70"],
+    "hot_plate_temp": ["55", "80"],
+    "machine_max_speed_x": ["500", "200", "1000", "400", "1000", "400"],
+    "outer_wall_speed": ["200", "300", "320"],
+    "layer_height": "0.2",
+    "line_width": "0.42",
+    "wall_loops": "2",
+    "top_shell_layers": "5",
+    "bottom_shell_layers": "3",
+    "sparse_infill_pattern": "gyroid",
+    "sparse_infill_density": "15%",
+    "some_future_setting": ["a", "b", "c"],
+}
+
+BAMBU_ROOT_MODEL = f"""\
+<?xml version="1.0" encoding="UTF-8"?>
+<model unit="millimeter" xml:lang="en-US" xmlns="{CORE_NS}" xmlns:p="{PROD_NS}"
+ xmlns:BambuStudio="http://schemas.bambulab.com/package/2021" requiredextensions="p">
+ <metadata name="Application">BambuStudio-02.08.04.57</metadata>
+ <metadata name="BambuStudio:3mfVersion">1</metadata>
+ <metadata name="Title">Bracket</metadata>
+ <resources>
+  <object id="2" p:UUID="00000002-61cb-4c03-9d28-80fed5dfa1dc" type="model">
+   <components>
+    <component p:path="/3D/Objects/object_2.model" objectid="1"
+     p:UUID="00020000-b206-40ff-9872-83e8017abed1" transform="1 0 0 0 1 0 0 0 1 0 0 0"/>
+    <component p:path="/3D/Objects/object_2.model" objectid="5"
+     p:UUID="00020001-b206-40ff-9872-83e8017abed1" transform="1 0 0 0 1 0 0 0 1 5 0 0"/>
+   </components>
+  </object>
+ </resources>
+ <build p:UUID="2c7c17d8-22b5-4d84-8835-1976022ea369">
+  <item objectid="2" p:UUID="00000002-b1ec-4553-aec9-835e5b724bb4"
+   transform="{{transform}}" printable="1"/>
+ </build>
+</model>
+"""
+
+BAMBU_OBJECT_MODEL = f"""\
+<?xml version="1.0" encoding="UTF-8"?>
+<model unit="millimeter" xml:lang="en-US" xmlns="{CORE_NS}" xmlns:p="{PROD_NS}"
+ requiredextensions="p">
+ <resources>
+  {{body}}
+  {{modifier}}
+ </resources>
+ <build/>
+</model>
+"""
+
+BAMBU_MODEL_SETTINGS = """\
+<?xml version="1.0" encoding="UTF-8"?>
+<config>
+  <object id="2">
+    <metadata key="name" value="bracket.stl"/>
+    <metadata key="extruder" value="2"/>
+    <metadata key="sparse_infill_density" value="40%"/>
+    <part id="1" subtype="normal_part">
+      <metadata key="name" value="bracket.stl"/>
+      <metadata key="source_offset_x" value="12.5"/>
+    </part>
+    <part id="5" subtype="modifier_part">
+      <metadata key="name" value="Generic-Cube"/>
+      <metadata key="wall_loops" value="5"/>
+    </part>
+  </object>
+  <plate>
+    <metadata key="plater_id" value="1"/>
+    <model_instance><metadata key="object_id" value="2"/></model_instance>
+  </plate>
+</config>
+"""
+
+
+@pytest.fixture
+def make_bambu_3mf(tmp_path):
+    """Bambu Studio style project: a 20x10x5 mm box with a 4 mm cube modifier inside."""
+
+    def make(transform=None, name="bracket.3mf", extra: dict | None = None):
+        import numpy as np
+
+        matrix = np.eye(4) if transform is None else transform
+        objects = BAMBU_OBJECT_MODEL.format(
+            body=box_mesh_xml(1, (20, 10, 5), offset=(0, 0, 2.5)),
+            modifier=box_mesh_xml(5, (4, 4, 4), offset=(0, 0, 2.5)),
+        )
+        files = {
+            "3D/Objects/object_2.model": objects,
+            "Metadata/project_settings.config": json.dumps(VARIANT_SETTINGS),
+            "Metadata/model_settings.config": BAMBU_MODEL_SETTINGS,
+            "Metadata/plate_1.png": b"\x89PNG",
+            **(extra or {}),
+        }
+        root = BAMBU_ROOT_MODEL.format(transform=transform_text(matrix))
+        return write_3mf(tmp_path / name, root, files)
+
+    return make
+
+
+@pytest.fixture
+def plain_3mf(tmp_path):
+    """A 3MF as a CAD program writes it: one mesh in the build, no slicer metadata."""
+    root = (
+        f'<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xmlns="{CORE_NS}">'
+        f"<resources>{box_mesh_xml(1, (30, 20, 10), offset=(15, 10, 5), name='Plate')}</resources>"
+        '<build><item objectid="1"/></build></model>'
+    )
+    return write_3mf(tmp_path / "plain.3mf", root)
+
+
+@pytest.fixture
+def variant_settings() -> dict:
+    return json.loads(json.dumps(VARIANT_SETTINGS))

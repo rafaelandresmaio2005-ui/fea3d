@@ -1,11 +1,23 @@
 """Real slicer files in amostras/ (not in git: third-party models). Skipped when absent."""
 
+import json
+import re
+import zipfile
 from pathlib import Path
+from xml.etree import ElementTree
 
+import numpy as np
 import pytest
+import trimesh
 
 from fea3d.core.slicer.archive import read_slicer_file
 from fea3d.core.slicer.gcode_markers import Dialect, Marker
+from fea3d.core.slicer.model3mf import read_3mf
+from fea3d.core.slicer.settings import SlicerSettings
+
+CORE = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"
+#: Bambu Studio decides these while slicing a plate (no prime tower for one filament).
+SET_WHEN_SLICING = {"enable_prime_tower", "filament_nozzle_map"}
 
 SAMPLES = Path(__file__).resolve().parents[3] / "amostras"
 SLICED = sorted(SAMPLES.glob("*.gcode.3mf")) if SAMPLES.is_dir() else []
@@ -54,3 +66,127 @@ def test_project_file_has_settings_and_objects(path):
         assert obj.parts >= 1
         assert obj.filament is not None
         assert obj.plates, f"{obj.name} is on no plate"
+
+
+# --- Pedido 06: geometry and settings read without losing data -----------------------------
+
+
+def _xml_meshes(path: Path) -> dict[tuple[str, int], tuple[np.ndarray, int]]:
+    """Vertices (float32, as stored) and triangle count of every mesh, parsed directly."""
+    found = {}
+    with zipfile.ZipFile(path) as archive:
+        for name in archive.namelist():
+            if not (name.startswith("3D/") and name.endswith(".model")):
+                continue
+            root = ElementTree.fromstring(archive.read(name))
+            for obj in root.iter(f"{{{CORE}}}object"):
+                vertices = [[float(v.get(a)) for a in "xyz"] for v in obj.iter(f"{{{CORE}}}vertex")]
+                triangles = sum(1 for _ in obj.iter(f"{{{CORE}}}triangle"))
+                if triangles:
+                    found[(name, int(obj.get("id")))] = (
+                        np.array(vertices, dtype=np.float32),
+                        triangles,
+                    )
+    return found
+
+
+@pytest.mark.skipif(not PROJECTS, reason="no project .3mf in amostras/")
+@pytest.mark.parametrize("path", PROJECTS, ids=lambda p: p.name)
+def test_project_geometry_is_read_exactly(path):
+    model = read_3mf(path)
+    assert model.warnings == []
+    assert model.objects
+    meshes = _xml_meshes(path)
+    parts = [part for obj in model.objects for part in obj.parts]
+    assert len(parts) == len(meshes)
+    # Bambu Studio numbers the part meshes uniquely across the 3D/Objects files.
+    stored = {object_id: value for (_, object_id), value in meshes.items()}
+    assert len(stored) == len(meshes)
+    for obj in model.objects:
+        for part in obj.parts:
+            vertices, triangles = stored[part.settings.id]
+            assert len(part.mesh.faces) == triangles
+            # Undo the build transform: the vertices must be the stored float32 values.
+            local = trimesh.transformations.transform_points(
+                part.mesh.vertices, np.linalg.inv(obj.transform)
+            )
+            np.testing.assert_allclose(local, vertices, atol=1e-4)
+        assert obj.mesh().bounds[0][2] == pytest.approx(0, abs=1e-3), "not resting on the bed"
+
+
+@pytest.mark.skipif(not PROJECTS, reason="no project .3mf in amostras/")
+@pytest.mark.parametrize("path", PROJECTS, ids=lambda p: p.name)
+def test_project_face_counts_match_the_slicer(path):
+    with zipfile.ZipFile(path) as archive:
+        root = ElementTree.fromstring(archive.read("Metadata/model_settings.config"))
+    expected = {
+        int(part.get("id")): int(stat.get("face_count"))
+        for part in root.iter("part")
+        if (stat := part.find("mesh_stat")) is not None
+    }
+    model = read_3mf(path)
+    found = {part.settings.id: len(part.mesh.faces) for o in model.objects for part in o.parts}
+    assert found == expected
+
+
+@pytest.mark.skipif(not PROJECTS, reason="no project .3mf in amostras/")
+@pytest.mark.parametrize("path", PROJECTS, ids=lambda p: p.name)
+def test_project_objects_sit_where_the_slicer_put_them(path):
+    """plate_N.json has each object's footprint on the bed (brim included)."""
+    model = read_3mf(path)
+    margin = float(model.settings.raw.get("brim_width", 0)) + 1
+    checked = 0
+    with zipfile.ZipFile(path) as archive:
+        for name in archive.namelist():
+            if not re.fullmatch(r"Metadata/plate_\d+\.json", name):
+                continue
+            for box in json.loads(archive.read(name)).get("bbox_objects", []):
+                lo, hi = model.object(box["name"]).mesh().bounds
+                x0, y0, x1, y1 = box["bbox"]
+                assert x0 - 1e-3 <= lo[0] <= x0 + margin
+                assert y0 - 1e-3 <= lo[1] <= y0 + margin
+                assert x1 - margin <= hi[0] <= x1 + 1e-3
+                assert y1 - margin <= hi[1] <= y1 + 1e-3
+                checked += 1
+    if not checked:
+        pytest.skip("no plate_N.json with object boxes")
+
+
+@pytest.mark.skipif(not PROJECTS, reason="no project .3mf in amostras/")
+@pytest.mark.parametrize("path", PROJECTS, ids=lambda p: p.name)
+def test_project_settings_convert_to_the_schema(path):
+    model = read_3mf(path)
+    raw = model.settings.raw
+    for obj in model.objects:
+        values = model.settings_for(obj)
+        assert values.keys() >= raw.keys()  # nothing dropped
+        schema = model.print_settings(obj)
+        assert schema.layer_height == float(raw["layer_height"])
+        assert schema.nozzle_temperature == float(values["nozzle_temperature"])
+        assert values["filament_type"] == raw["filament_type"][obj.filament - 1]
+        for part in obj.modifiers:
+            model.print_settings(obj, part)
+
+
+def _gcode_value(text: str) -> list[str]:
+    return [t.strip().strip('"') for t in re.split(r"[,;]", text)]
+
+
+@pytest.mark.skipif(not SLICED, reason="no .gcode.3mf in amostras/")
+@pytest.mark.parametrize("path", SLICED, ids=lambda p: p.name)
+def test_resolved_settings_match_the_gcode_config_block(path):
+    info = read_slicer_file(path)
+    resolved = SlicerSettings(info.settings).resolved()
+    for report in info.gcode.values():
+        compared, different = 0, []
+        for key, text in report.config.items():
+            # Custom G-code is escaped differently; these two are decided while slicing.
+            if key not in resolved or key.endswith("gcode") or key in SET_WHEN_SLICING:
+                continue
+            value = resolved[key]
+            joined = ",".join(map(str, value)) if isinstance(value, list) else str(value)
+            compared += 1
+            if _gcode_value(joined) != _gcode_value(text):
+                different.append(key)
+        assert different == []
+        assert compared > 100

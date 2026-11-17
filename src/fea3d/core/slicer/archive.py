@@ -20,6 +20,7 @@ from typing import Any
 from xml.etree import ElementTree
 
 from fea3d.core.slicer.gcode_markers import MarkerReport, scan_gcode
+from fea3d.core.slicer.model_settings import ModelSettings, PartKind, parse_model_settings
 
 PROJECT_SETTINGS = "Metadata/project_settings.config"
 MODEL_SETTINGS = "Metadata/model_settings.config"
@@ -125,16 +126,16 @@ def _read_3mf(path: Path) -> SlicerFile:
         )
 
         if MAIN_MODEL in names:
-            result.model_metadata = _model_metadata(_xml(archive, MAIN_MODEL))
+            result.model_metadata = _model_metadata(read_xml(archive, MAIN_MODEL))
         if PROJECT_SETTINGS in names:
-            result.settings = _project_settings(archive)
+            result.settings = read_project_settings(archive)
             result.settings_source = PROJECT_SETTINGS
         if MODEL_SETTINGS in names:
-            root = _xml(archive, MODEL_SETTINGS)
-            result.plates = _plates(root)
-            result.objects = _objects(root)
+            model_settings = parse_model_settings(read_xml(archive, MODEL_SETTINGS))
+            result.plates = [Plate(p.index, p.gcode_file) for p in model_settings.plates]
+            result.objects = _objects(model_settings)
         if SLICE_INFO in names:
-            root = _xml(archive, SLICE_INFO)
+            root = read_xml(archive, SLICE_INFO)
             result.filaments_used = [dict(f.attrib) for f in root.iter("filament")]
             if not result.objects:
                 result.objects = [ObjectInfo(o.get("name", "?")) for o in root.iter("object")]
@@ -150,7 +151,7 @@ def _read_3mf(path: Path) -> SlicerFile:
     return result
 
 
-def _xml(archive: zipfile.ZipFile, name: str) -> ElementTree.Element:
+def read_xml(archive: zipfile.ZipFile, name: str) -> ElementTree.Element:
     try:
         return ElementTree.fromstring(archive.read(name))
     except ElementTree.ParseError as error:
@@ -169,7 +170,7 @@ def _model_metadata(root: ElementTree.Element) -> dict[str, str]:
     return found
 
 
-def _project_settings(archive: zipfile.ZipFile) -> dict[str, Any]:
+def read_project_settings(archive: zipfile.ZipFile) -> dict[str, Any]:
     try:
         settings = json.loads(archive.read(PROJECT_SETTINGS))
     except (json.JSONDecodeError, UnicodeDecodeError) as error:
@@ -179,79 +180,24 @@ def _project_settings(archive: zipfile.ZipFile) -> dict[str, Any]:
     return settings
 
 
-def _metadata(element: ElementTree.Element) -> dict[str, str]:
-    return {
-        m.get("key", ""): m.get("value", "")
-        for m in element.findall("metadata")
-        if m.get("key") is not None
-    }
-
-
-def _plates(root: ElementTree.Element) -> list[Plate]:
-    plates = []
-    for element in root.iter("plate"):
-        meta = _metadata(element)
-        try:
-            index = int(meta.get("plater_id", len(plates) + 1))
-        except ValueError:
-            index = len(plates) + 1
-        plates.append(Plate(index, meta.get("gcode_file") or None))
-    return plates
-
-
-_NOT_OVERRIDES = {"name", "extruder", "matrix"}
-
-
-def _is_override(key: str) -> bool:
-    # source_* keys only record where a part came from (file, object, offset).
-    return key not in _NOT_OVERRIDES and not key.startswith("source_")
-
-
-def _int(text: str | None) -> int | None:
-    try:
-        return int(text) if text is not None else None
-    except ValueError:
-        return None
-
-
-def _plates_by_object(root: ElementTree.Element) -> dict[str, list[int]]:
-    found: dict[str, list[int]] = {}
-    for plate in root.iter("plate"):
-        index = _int(_metadata(plate).get("plater_id"))
-        for instance in plate.iter("model_instance"):
-            object_id = _metadata(instance).get("object_id")
-            if object_id is not None and index is not None:
-                found.setdefault(object_id, []).append(index)
-    return found
-
-
-def _objects(root: ElementTree.Element) -> list[ObjectInfo]:
-    plates = _plates_by_object(root)
+def _objects(settings: ModelSettings) -> list[ObjectInfo]:
     objects = []
-    for element in root.iter("object"):
-        meta = _metadata(element)
-        overrides = {k: v for k, v in meta.items() if _is_override(k)}
-        parts = element.findall("part")
-        for part in parts:
-            # Bambu and Orca mark modifiers with subtype="modifier_part" (also
-            # negative_part, support_blocker, support_enforcer) on the <part> element.
-            kind = part.get("subtype", "normal_part")
-            if kind == "normal_part":
+    for obj in settings.objects:
+        overrides = dict(obj.overrides)
+        for part in obj.parts:
+            if part.kind == PartKind.NORMAL:
                 continue
-            part_meta = _metadata(part)
-            label = f"{kind} '{part_meta.get('name', '?')}'"
+            label = f"{part.kind} '{part.name}'"
             overrides[label] = ""
-            for key, value in part_meta.items():
-                if _is_override(key):
-                    overrides[f"{label}: {key}"] = value
-        name = meta.get("name", f"object {element.get('id', '?')}")
+            for key, value in part.overrides.items():
+                overrides[f"{label}: {key}"] = value
         objects.append(
             ObjectInfo(
-                name,
-                len(parts),
+                obj.name,
+                len(obj.parts),
                 overrides,
-                filament=_int(meta.get("extruder")),
-                plates=sorted(plates.get(element.get("id", ""), [])),
+                filament=obj.filament,
+                plates=settings.plates_of(obj.id),
             )
         )
     return objects
