@@ -1,0 +1,80 @@
+# FEA3D example project: a wall bracket in PLA.
+# Material values are illustrative only (not calibrated), and the results are made up:
+# this file exists to test reading and writing projects.
+# Any unit of the right kind is accepted; dimensional values must always carry a unit.
+schema_version: 1
+name: Wall bracket
+model_file: bracket.3mf
+material:
+  id: pla_generic
+  name: PLA (generic, not calibrated)
+  model_type: linear_orthotropic
+  calibrated: false
+  density: 1.24 g/cm^3
+  elasticity:
+    E1: 3.2 GPa
+    E2: 2.9 GPa
+    E3: 2.6 GPa
+    G12: 1.1 GPa
+    G13: 1.0 GPa
+    G23: 0.95 GPa
+    nu12: 0.33
+    nu13: 0.32
+    nu23: 0.35
+  strength:
+    Xt: 50 MPa
+    Xc: 70 MPa
+    Yt: 40 MPa
+    Yc: 60 MPa
+    Zt: 25 MPa
+    Zc: 55 MPa
+    R: 20 MPa
+    S: 20 MPa
+    T: 25 MPa
+  interlayer_bond_factor: 85 %
+print_settings:
+  layer_height: 0.2 mm
+  line_width: 0.42 mm
+  wall_loops: 3
+  top_layers: 5
+  bottom_layers: 4
+  infill_pattern: gyroid
+  infill_density: 20 %
+  nozzle_temperature: 220 °C
+  bed_temperature: 60 °C
+  fan_speed: 100 %
+  print_speed: 200 mm/s
+orientation: {rx: 90 deg, ry: 0 deg, rz: 45 deg}
+load_cases:
+  - name: Shelf load
+    supports:
+      - {type: fixed, name: Wall screws, faces: [12, 13, 14, 15]}
+      - {type: sliding, name: Wall contact, faces: [3, 4]}
+    loads:
+      - {type: force, name: Shelf, faces: [40, 41], force: [0 N, 0 N, -0.2 kN]}
+  - name: Wind
+    supports:
+      - {type: fixed, name: Wall screws, faces: [12, 13, 14, 15]}
+    loads:
+      - {type: pressure, name: Wind on face, faces: [50, 51, 52], pressure: 1.5 kPa}
+analysis:
+  level: N1
+  target_safety_factor: 2
+  allowable_deflection: 0.5 mm
+results:
+  level: N1
+  fields_file: bracket_results.vtu
+  load_cases:
+    - load_case: Shelf load
+      safety_factor: {low: 2.1, nominal: 2.6, high: 3.0}
+      max_displacement: 0.31 mm
+      max_von_mises: 18.5 MPa
+      critical_points:
+        - position: [12.5 mm, 0 mm, 3.2 mm]
+          region: walls
+          safety_factor: 2.6
+          local_stress: [14 MPa, 2.1 MPa, 6.5 MPa, 0.4 MPa, 1.2 MPa, 0.8 MPa]
+    - load_case: Wind
+      safety_factor: {low: 9.0, nominal: 11.0, high: 12.5}
+      max_displacement: 0.04 mm
+      max_von_mises: 3.9 MPa

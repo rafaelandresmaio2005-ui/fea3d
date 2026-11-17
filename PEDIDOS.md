@@ -22,15 +22,15 @@ No calendário de 12 meses são 42 pedidos em cerca de 54 semanas, ou seja, um p
 
 ## Regras comuns a todos os pedidos
 
-As marcadas como proposta são confirmadas ou alteradas no pedido 02.
+As regras de unidades e de língua foram confirmadas no pedido 02 (17 nov. 2026).
 
 - **Ambiente:** Python 3.13 do `ambiente/setup_mac.sh`. O código fica em `src/fea3d/` e os testes em `tests/`, com a mesma estrutura de pastas.
 - **Núcleo sem interface:** o cálculo (`fea3d.core`) não importa Qt, para correr e ser testado sem abrir janelas.
-- **Unidades (proposta):** internamente usa-se o sistema coerente mm, N, MPa, s e t (tonelada). A temperatura entra em °C e passa a K nos cálculos térmicos. O pint só é usado nas entradas e nas saídas.
+- **Unidades:** internamente usa-se o sistema coerente mm, N, MPa, s e t (tonelada). A temperatura entra em °C e passa a K nos cálculos térmicos. O pint só é usado nas entradas e nas saídas.
 - **Dados:** esquemas em pydantic v2 e ficheiros de projeto em YAML.
 - **Qualidade:** cada pedido entrega testes e só conta como feito quando `ruff` e `pytest` passam sem erros.
 - **Licenças:** usam-se apenas as bibliotecas da tabela da especificação. Nada com licença GPL fica ligado ao código; o CalculiX corre como programa externo.
-- **Língua (proposta):** código e comentários em inglês. A interface tem EN e PT através de ficheiros de tradução, e as explicações para o Rafael são em português.
+- **Língua:** código e comentários em inglês. A interface tem EN e PT através de ficheiros de tradução, e as explicações para o Rafael são em português.
 - **Entrega:** cada pedido termina com a lista dos ficheiros criados, o comando para correr e o que ficou de fora.
 
 ## Marcos

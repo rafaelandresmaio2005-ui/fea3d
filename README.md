@@ -12,6 +12,7 @@ A versão de referência da especificação é a online, editável: https://clau
 | `ambiente/` | `setup_mac.sh` e `requirements.in` da stack PySide6 |
 | `src/fea3d/` | Código: `core` (cálculo, sem Qt), `compute` (processo de cálculo, sem Qt) e `ui` (PySide6) |
 | `tests/` | Testes `pytest`, com a mesma estrutura de pastas de `src/fea3d/` |
+| `examples/` | Projeto de exemplo em YAML (`bracket_project.yaml`), usado também pelos testes |
 | `pyproject.toml` | Pacote, dependências e configuração do ruff e do pytest |
 | `.github/workflows/ci.yml` | CI no GitHub Actions: instala com `setup_mac.sh` e corre ruff e pytest em macOS arm64 |
 
