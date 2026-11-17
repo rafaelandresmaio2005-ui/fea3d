@@ -1,0 +1,10 @@
+Task Name,Description content,Start date,Due date,Priority,Tags
+Decisões pendentes (ver tarefa F0 de fecho de decisões),"Em aberto: opção do TPU (A, linear indicativo na v1 e não linear no fim da F3; ou B, não linear já na v1) e modelo de preço. Especificação: https://claude.ai/artifact/U3LjgpXbtCuxPDbXUYfycL",,,4,fea3d
+Fluência e viscoelasticidade (série de Prony),Modelo viscoelástico com série de Prony para cargas mantidas no tempo.,,,4,fea3d
+Fadiga e impacto (curvas S-N por orientação),Curvas S-N por orientação de impressão e análise de impacto.,,,4,fea3d
+"TPU e materiais não lineares (hiperelástico, plasticidade)","Modelo hiperelástico (Neo-Hookean, Yeoh ou Ogden) com grandes deformações e falha por extensão; plasticidade para o PETG. Depende da decisão do TPU (opção A ou B).",,,4,fea3d
+Flambagem linear e modos próprios,Análise de flambagem linear e de modos próprios de vibração.,,,4,fea3d
+Contacto e deformação residual (empenamento) acoplados ao modelo térmico,Contacto entre peças e tensões residuais e empenamento a partir do modelo térmico.,,,4,fea3d
+Solver em GPU / matrix-free para N2 de grande escala,Solver matrix-free ou em GPU para modelos N2 com muitos milhões de células.,,,4,fea3d
+Portar para Windows e Linux; avaliar versão web,Empacotar para Windows e Linux (o PySide6 é multiplataforma) e avaliar uma versão web.,,,4,fea3d
+Otimização topológica e multi-material (AMS),Otimização topológica e peças multi-material impressas com AMS.,,,4,fea3d

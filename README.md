@@ -1,0 +1,82 @@
+# FEA3D
+
+App de análise por elementos finitos de peças FDM, ligada ao Orca Slicer e ao Bambu Studio. "FEA3D" é o nome de trabalho. O código é escrito pedido a pedido, pela ordem de `PEDIDOS.md`.
+
+A versão de referência da especificação é a online, editável: https://claude.ai/artifact/U3LjgpXbtCuxPDbXUYfycL
+
+| Pasta ou ficheiro | Conteúdo |
+| --- | --- |
+| `PEDIDOS.md` | O código dividido em 42 pedidos, para pedir um de cada vez (o progresso marca-se no documento online: https://claude.ai/artifact/GKiyXQyGDgc9yD4JdX1xqH) |
+| `especificacao/` | Cópia da especificação de 17 nov. 2026, em Markdown |
+| `clickup/` | 6 CSV para importar no ClickUp (um por lista) e o script `gerar_csv.py` que os gera |
+| `ambiente/` | `setup_mac.sh` e `requirements.in` da stack PySide6 |
+| `src/fea3d/` | Código: `core` (cálculo, sem Qt), `compute` (processo de cálculo, sem Qt) e `ui` (PySide6) |
+| `tests/` | Testes `pytest`, com a mesma estrutura de pastas de `src/fea3d/` |
+| `pyproject.toml` | Pacote, dependências e configuração do ruff e do pytest |
+| `.github/workflows/ci.yml` | CI no GitHub Actions: instala com `setup_mac.sh` e corre ruff e pytest em macOS arm64 |
+
+## Mudanças desde a cópia da especificação
+
+- **Plano:** escolhida a opção B, manter o calendário de 12 meses (nov. 2026 a nov. 2027).
+- **Tarefas:** passam para o "Rafael Andrés Maio workspace", importadas a partir dos CSV; já não ficam no workspace do Nexus.
+- **Tarefas renomeadas:** 6 tarefas passaram de Tauri/FastAPI/sidecar para a stack PySide6, e a internacionalização passou da F2 para a F1.
+- **Instalação:** `setup_mac.sh` refeito para PySide6 + PyVistaQt + PySide6-QtAds, sem Node, Rust nem Tauri.
+
+## Instalar o ambiente
+
+Requer um Mac com Apple Silicon, macOS 15 ou mais recente e Homebrew.
+
+```bash
+bash ambiente/setup_mac.sh
+```
+
+O script instala o Python 3.13 e o pango pelo Homebrew e cria o ambiente em `~/.venvs/fea3d`, fora do Desktop, para não o pôr a sincronizar com o iCloud. Depois instala as bibliotecas de `ambiente/requirements.in`, confirma que todas importam e guarda as versões instaladas em `ambiente/requirements.lock.txt`.
+
+Para usar o ambiente: `source ~/.venvs/fea3d/bin/activate`
+
+O script também instala o pacote `fea3d` em modo editável e pára com erro se alguma biblioteca não importar.
+
+## Correr as verificações
+
+Com o ambiente ativo, na pasta FEA3D:
+
+```bash
+ruff check .            # erros e estilo
+ruff format --check .   # formatação (ruff format . corrige)
+pytest                  # testes
+```
+
+Um pedido só conta como feito quando os três passam sem erros.
+
+## Repositório Git e GitHub
+
+Uma vez só, na pasta FEA3D (o `gh` instala-se com `brew install gh` e liga-se com `gh auth login`):
+
+```bash
+git init -b main
+git add .
+git commit -m "Pedido 01: repositório e estrutura"
+gh repo create fea3d --private --source=. --push
+```
+
+Cada push para `main` corre o CI. Os minutos de macOS gastam a quota gratuita do GitHub cerca de dez vezes mais depressa do que os de Linux, por isso o CI ignora alterações só em `.md`, `clickup/` e `especificacao/`, e um push novo cancela o anterior que ainda esteja a correr.
+
+Se o Desktop sincronizar com o iCloud, a pasta `.git` também sincroniza, e o iCloud pode criar cópias em conflito dentro dela. Nesse caso convém mover a pasta FEA3D para fora do Desktop (por exemplo `~/Developer/FEA3D`).
+
+## Importar as tarefas no ClickUp
+
+1. No "Rafael Andrés Maio workspace", criar a pasta "FEA3D — App de FEA para peças FDM" e as 6 listas da tabela.
+2. Para cada CSV, abrir Settings › Imports / Exports › Import items › Spreadsheet (ou clicar com o botão direito na pasta › Imports › Spreadsheet files).
+3. Em "Select location", escolher a lista do ficheiro; no formato de data, escolher Year-Month-Day.
+4. Confirmar que as colunas (Task Name, Description content, Start date, Due date, Priority, Tags) ficaram nos campos certos e importar.
+
+| Ficheiro | Lista | Tarefas |
+| --- | --- | --- |
+| `FEA3D_F0_Fundacao_e_especificacao.csv` | F0 · Fundação e especificação (nov–dez 2026) | 13 |
+| `FEA3D_F1_MVP1_pipeline_N1.csv` | F1 · MVP1 — pipeline N1 homogeneizado (jan–mar 2027) | 14 |
+| `FEA3D_F2_MVP2_Gcode_N2_UI.csv` | F2 · MVP2 — G-code, N2 e UI profissional (abr–jun 2027) | 11 |
+| `FEA3D_F3_Termico_calibracao_validacao.csv` | F3 · Térmico, calibração e validação (jul–set 2027) | 9 |
+| `FEA3D_F4_Produto_e_lancamento.csv` | F4 · Produto e lançamento (out–nov 2027) | 9 |
+| `FEA3D_Backlog_v2_e_decisoes_pendentes.csv` | Backlog v2+ e decisões pendentes | 9 |
+
+A prioridade vai em número (1 urgente, 2 alta, 3 normal, 4 baixa). A revisão semestral da concorrência não fica recorrente com a importação: a repetição de seis em seis meses tem de ser ativada na própria tarefa.

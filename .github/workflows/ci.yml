@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "clickup/**", "especificacao/**"]
+  pull_request:
+    paths-ignore: ["**.md", "clickup/**", "especificacao/**"]
+  workflow_dispatch:
+
+# A new push cancels the run still going on the same branch (macOS minutes are expensive).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ruff + pytest (macOS arm64, Python 3.13)
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Cache pip downloads
+        uses: actions/cache@v5
+        with:
+          path: ~/Library/Caches/pip
+          key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('ambiente/requirements.in') }}
+
+      # Same script as on Rafael's Mac, so CI also checks that the setup works.
+      - name: Install environment (setup_mac.sh)
+        run: bash ambiente/setup_mac.sh "$RUNNER_TEMP/venv"
+
+      - name: Ruff
+        run: |
+          source "$RUNNER_TEMP/venv/bin/activate"
+          ruff check .
+          ruff format --check .
+
+      - name: Pytest
+        run: |
+          source "$RUNNER_TEMP/venv/bin/activate"
+          pytest

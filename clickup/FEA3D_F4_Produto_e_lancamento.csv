@@ -1,0 +1,10 @@
+Task Name,Description content,Start date,Due date,Priority,Tags
+Abrir atividade e enquadramento fiscal para vender software,"Abrir atividade nas Finanças e confirmar o regime de IVA aplicável à venda de software, com um contabilista.",2027-10-01,2027-10-15,2,fea3d
+Auditoria final de licenças open source e ficheiro NOTICE,Rever a licença de cada dependência incluída no pacote e gerar o ficheiro NOTICE; confirmar com um advogado antes de vender.,2027-10-01,2027-10-08,2,fea3d
+"Empacotamento macOS (PyInstaller/Nuitka), assinatura e notarização","Empacotar a app PySide6 com PyInstaller ou Nuitka, assinar com certificado Developer ID e notarizar na Apple. Substitui o empacotamento com sidecar Python do plano web.",2027-10-04,2027-10-15,2,fea3d
+"Licenciamento (Keygen) e ativação, incluindo uso offline","Integrar chaves de licença e ativação com suporte offline, preparado para o modelo de preço ainda por decidir (feature flags).",2027-10-11,2027-10-22,3,fea3d
+"Pagamentos (Paddle/Lemon Squeezy), IVA e faturação",Escolher uma plataforma de pagamento que trate do IVA (Paddle ou Lemon Squeezy) e configurar a faturação.,2027-10-11,2027-10-22,3,fea3d
+"Termos de utilização, privacidade e aviso legal de responsabilidade estrutural","EULA proprietária, política de privacidade e aviso de que os resultados não substituem ensaios nem certificação estrutural; rever com um advogado.",2027-10-18,2027-10-29,2,fea3d
+"Atualizações automáticas, site e documentação/tutoriais","Mecanismo de atualização automática, site do produto e documentação com tutoriais da primeira análise.",2027-10-18,2027-11-05,3,fea3d
+Beta fechado (5–10 utilizadores) e recolha de feedback,Distribuir a 5–10 utilizadores de Orca ou Bambu Studio e recolher feedback e erros de forma estruturada.,2027-10-25,2027-11-12,2,fea3d
+Correções pós-beta e lançamento v1.0,Corrigir os problemas encontrados no beta e lançar a versão 1.0.,2027-11-08,2027-11-30,2,fea3d

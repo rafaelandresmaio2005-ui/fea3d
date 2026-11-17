@@ -1,0 +1,91 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fea3d"
+dynamic = ["version"]
+description = "Finite element analysis of FDM 3D-printed parts using the real slicer data from Orca Slicer and Bambu Studio."
+readme = "README.md"
+requires-python = ">=3.13"
+license = "LicenseRef-Proprietary"
+authors = [{ name = "Rafael Andrés Maio" }]
+classifiers = [
+    "Private :: Do Not Upload",
+    "Programming Language :: Python :: 3.13",
+    "Operating System :: MacOS",
+]
+# Same list as ambiente/requirements.in (tests/test_dependencies.py checks that they match).
+# Exact versions live in ambiente/requirements.lock.txt, written by setup_mac.sh.
+dependencies = [
+    # Interface (Qt)
+    "PySide6",
+    "PySide6-QtAds",
+    "pyvista",
+    "pyvistaqt",
+    # Schemas, units and configuration
+    "pydantic",
+    "pint",
+    "pyyaml",
+    # Numerics
+    "numpy",
+    "scipy",
+    "numba",
+    "pyamg",
+    # Geometry, meshing and 3MF
+    "trimesh",
+    "manifold3d",
+    "meshio",
+    "lib3mf",
+    "pytetwild",
+    "gmsh",
+    # Finite elements
+    "scikit-fem",
+    # Reports
+    "weasyprint",
+    "jinja2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+
+[tool.hatch.version]
+path = "src/fea3d/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fea3d"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["src", "tests"]
+# Project-management scripts, not application code.
+extend-exclude = ["clickup"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # import sorting
+    "UP",  # pyupgrade
+    "B",   # bugbear
+    "SIM", # simplify
+    "PT",  # pytest style
+    "NPY", # numpy
+    "RUF", # ruff-specific
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["fea3d"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib"]
+xfail_strict = true
+markers = [
+    "slow: long-running test (large meshes, benchmarks)",
+    "gui: needs a display; run on the Mac",
+]

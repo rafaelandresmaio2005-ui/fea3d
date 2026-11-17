@@ -1,0 +1,37 @@
+# FEA3D — dependências Python (stack PySide6). Instalar com setup_mac.sh.
+
+# Interface (Qt)
+PySide6
+PySide6-QtAds
+pyvista
+pyvistaqt
+
+# Esquemas, unidades e configuração
+pydantic
+pint
+pyyaml
+
+# Numérica
+numpy
+scipy
+numba
+pyamg
+
+# Geometria, malha e 3MF
+trimesh
+manifold3d
+meshio
+lib3mf
+pytetwild
+gmsh
+
+# Elementos finitos
+scikit-fem
+
+# Relatórios
+weasyprint
+jinja2
+
+# Testes e qualidade
+pytest
+ruff
