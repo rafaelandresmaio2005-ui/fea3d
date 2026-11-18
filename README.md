@@ -52,6 +52,13 @@ A versão de referência da especificação é a online, editável: https://clau
   - `fea3d-materials [meu.yaml]` lista a base e verifica os ficheiros do utilizador.
   - A viga do pedido 03 passou a usar este módulo.
 
+- **Regiões (pedido 09):**
+  - `fea3d.core.geometry.regions` divide a peça em paredes, topo/base (sólido) e enchimento, camada a camada, como o slicer. Usa o n.º de paredes, as larguras de linha, as camadas de topo e base (e a espessura mínima das cascas), "uma parede no topo" e a área mínima de enchimento do 3MF.
+  - `fea3d-regions projeto.3mf --gcode placa.gcode.3mf` mostra o volume de cada região e compara com o G-code do slicer.
+  - Na peça Q-tip Case da P2S, as regiões coincidem com 98,7 % do comprimento extrudido: paredes 99,0 %, sólido 98,4 %, enchimento 98,9 %.
+  - Para lá chegar, as superfícies de topo e base alargam 1 mm para dentro do enchimento, como fazem os slicers. Este valor foi ajustado nesta peça e falta confirmá-lo noutra.
+  - Ainda não aplica: modificadores, intervalos de altura, altura de camada variável, o sólido extra de "ensure vertical shell thickness" e as larguras variáveis das paredes Arachne.
+
 ## Instalar o ambiente
 
 Requer um Mac com Apple Silicon, macOS 15 ou mais recente e Homebrew.

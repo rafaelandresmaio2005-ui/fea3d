@@ -12,7 +12,9 @@ import trimesh
 
 from fea3d.core.geometry.mesh_check import check_mesh
 from fea3d.core.geometry.mesh_repair import repair_mesh
+from fea3d.core.geometry.regions import Region, RegionSettings, segment
 from fea3d.core.slicer.archive import read_slicer_file
+from fea3d.core.slicer.compare import compare, read_gcode_paths
 from fea3d.core.slicer.gcode_markers import Dialect, Marker
 from fea3d.core.slicer.model3mf import read_3mf
 from fea3d.core.slicer.settings import SlicerSettings
@@ -212,3 +214,25 @@ def test_real_stl_is_repaired_without_moving_the_surface(path):
     assert not result.geometry_changed
     if result.before.volume is not None:
         assert result.after.volume == pytest.approx(result.before.volume, rel=1e-6)
+
+
+TRAVEL_CASE = SAMPLES / "travel_case.3mf"
+TRAVEL_CASE_GCODE = SAMPLES / "travel_case_plate_1.gcode.3mf"
+
+
+@pytest.mark.skipif(
+    not (TRAVEL_CASE.exists() and TRAVEL_CASE_GCODE.exists()), reason="no travel_case in amostras/"
+)
+def test_regions_match_the_bambu_gcode():
+    """Pedido 09's acceptance test: the regions of a real part match the slicer's G-code."""
+    model = read_3mf(TRAVEL_CASE)
+    obj = model.object("Q-tip Case (1).stl")
+    mesh = obj.mesh()
+    segmentation = segment(mesh, RegionSettings.from_slicer(model.settings_for(obj)))
+    agreement = compare(segmentation, read_gcode_paths(TRAVEL_CASE_GCODE, plate=1), mesh.bounds)
+    # Measured 18 Nov 2026: walls 99.0 %, solid 98.4 %, infill 98.9 %, all 98.7 %.
+    assert agreement.overall > 0.98
+    for region in (Region.WALL, Region.SOLID, Region.INFILL):
+        assert agreement.by_region[region] > 0.97, region
+    # The slicer's layers are the ones the segmentation made.
+    assert len(segmentation.layers) == 80
