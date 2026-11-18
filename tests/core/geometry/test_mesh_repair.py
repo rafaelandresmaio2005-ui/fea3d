@@ -162,7 +162,9 @@ def test_cavity_survives_joining_bodies(with_cavity):
 def test_self_crossing_body_is_rebuilt():
     mesh = self_crossing()
     result = repair_mesh(mesh)
-    assert actions(result) == ["rebuild"]
+    # fTetWild is not deterministic: some runs leave sliver triangles, which the join step
+    # then collapses.
+    assert actions(result) in (["rebuild"], ["rebuild", "join"])
     assert result.after.is_solid
     assert result.geometry_changed
     assert "rebuild" in result.warnings[0]
