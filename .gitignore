@@ -20,3 +20,6 @@ htmlcov/
 
 # Real slicer files for local tests (third-party models; licences may forbid sharing)
 amostras/
+
+# Meshes written at the top of the project by hand (e.g. fea3d-mesh --repair out.stl).
+/*.stl
