@@ -333,7 +333,9 @@ class _Repair:
         result = mf.Manifold.batch_boolean(solids, mf.OpType.Add)
         if cavities:
             result = result - mf.Manifold.batch_boolean(cavities, mf.OpType.Add)
-        out = result.to_mesh64()
+        # manifold3d's own tolerance (~1e-12 of the size) keeps slivers that check_mesh
+        # calls degenerate; with this one it collapses them, moving the surface < 1e-6 mm.
+        out = result.set_tolerance(DEGENERATE_HEIGHT).to_mesh64()
         vertices = np.asarray(out.vert_properties)[:, :3]
         faces = np.asarray(out.tri_verts, dtype=np.int64)
         if len(faces) == 0:
