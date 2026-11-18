@@ -49,6 +49,7 @@ dependencies = [
 [project.scripts]
 fea3d-inspect = "fea3d.core.slicer.inspect:main"
 fea3d-3mf = "fea3d.core.slicer.model3mf:main"
+fea3d-mesh = "fea3d.core.geometry.mesh_repair:main"
 
 [project.optional-dependencies]
 dev = ["pytest", "ruff"]

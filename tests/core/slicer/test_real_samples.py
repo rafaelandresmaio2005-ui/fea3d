@@ -1,4 +1,4 @@
-"""Real slicer files in amostras/ (not in git: third-party models). Skipped when absent."""
+"""Real files in amostras/ (not in git: third-party models). Skipped when absent."""
 
 import json
 import re
@@ -10,6 +10,8 @@ import numpy as np
 import pytest
 import trimesh
 
+from fea3d.core.geometry.mesh_check import check_mesh
+from fea3d.core.geometry.mesh_repair import repair_mesh
 from fea3d.core.slicer.archive import read_slicer_file
 from fea3d.core.slicer.gcode_markers import Dialect, Marker
 from fea3d.core.slicer.model3mf import read_3mf
@@ -26,6 +28,7 @@ PROJECTS = (
     if SAMPLES.is_dir()
     else []
 )
+MESHES = sorted(SAMPLES.glob("*.stl")) if SAMPLES.is_dir() else []
 
 
 @pytest.mark.skipif(not SLICED, reason="no .gcode.3mf in amostras/")
@@ -190,3 +193,22 @@ def test_resolved_settings_match_the_gcode_config_block(path):
                 different.append(key)
         assert different == []
         assert compared > 100
+
+
+@pytest.mark.skipif(not PROJECTS, reason="no project 3MF in amostras/")
+@pytest.mark.parametrize("path", PROJECTS, ids=lambda p: p.name)
+def test_project_objects_are_valid_solids(path):
+    for obj in read_3mf(path).objects:
+        report = check_mesh(obj.mesh())
+        assert report.is_solid, (obj.name, report.problems())
+
+
+@pytest.mark.skipif(not MESHES, reason="no STL in amostras/")
+@pytest.mark.parametrize("path", MESHES, ids=lambda p: p.name)
+def test_real_stl_is_repaired_without_moving_the_surface(path):
+    mesh = trimesh.load(path, process=False)
+    result = repair_mesh(mesh)
+    assert result.after.is_solid, result.after.problems()
+    assert not result.geometry_changed
+    if result.before.volume is not None:
+        assert result.after.volume == pytest.approx(result.before.volume, rel=1e-6)

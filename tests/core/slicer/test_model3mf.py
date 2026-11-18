@@ -155,3 +155,20 @@ def test_command(make_bambu_3mf, capsys, tmp_path):
 
     assert main([str(tmp_path / "nothing.3mf")]) == 1
     assert "does not exist" in capsys.readouterr().err
+
+
+def test_fea3d_mesh_reads_3mf_objects(make_bambu_3mf, tmp_path, capsys):
+    from fea3d.core.geometry.mesh_repair import main as mesh_main
+
+    path = make_bambu_3mf()
+    assert mesh_main([str(path)]) == 0
+    out = capsys.readouterr().out
+    assert "(object 2)" in out
+    assert "valid solid" in out
+    assert "10 triangles" not in out  # the modifier is not part of the solid
+    target = tmp_path / "part.stl"
+    assert mesh_main([str(path), "--object", "2", "--repair", str(target)]) == 0
+    assert "nothing to repair" in capsys.readouterr().out
+    assert target.exists()
+    assert mesh_main([str(path), "--object", "9"]) == 1
+    assert "no object 9" in capsys.readouterr().err

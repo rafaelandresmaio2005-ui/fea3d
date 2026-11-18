@@ -31,6 +31,19 @@ A versão de referência da especificação é a online, editável: https://clau
   - Ainda não se aplicam os modificadores por intervalo de altura nem a altura de camada variável. Quando um ficheiro os tem, o leitor avisa.
   - Ver `fea3d-3mf projeto.3mf`.
 
+- **Validação e reparação de malha (pedido 07):**
+  - `fea3d-mesh peça.stl` diz se a malha é um sólido válido: fechada, com as normais para fora, sem triângulos que se cruzem nem triângulos degenerados ou repetidos. Também aceita um 3MF (`--object` escolhe o objeto).
+  - `fea3d-mesh peça.stl --repair corrigida.stl` repara pela ordem:
+    1. tira triângulos repetidos e paredes de espessura zero;
+    2. separa superfícies que se tocam numa aresta;
+    3. orienta as normais (as cavidades ficam cavidades);
+    4. tapa buracos;
+    5. junta corpos que se sobrepõem ou tocam (manifold3d);
+    6. em último caso, reconstrói a superfície com o fTetWild.
+  - Quando a superfície muda (buracos tapados, reconstrução), mede a maior distância à original e avisa. Os outros passos não a mudam.
+  - O defeito do `x_frame_SW_right.stl` eram 2 pares de triângulos iguais com orientação oposta, uma parede sem espessura. Depois da reparação fica um sólido de 41 231,6 mm³, sem a superfície mexer.
+  - O fTetWild corre num processo à parte, porque já rebentou uma vez (segmentation fault). Não é determinístico: a malha reconstruída muda de execução para execução, sempre dentro da tolerância.
+
 ## Instalar o ambiente
 
 Requer um Mac com Apple Silicon, macOS 15 ou mais recente e Homebrew.
