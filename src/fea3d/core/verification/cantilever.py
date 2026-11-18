@@ -36,6 +36,7 @@ from skfem import (
 )
 from skfem.helpers import sym_grad
 
+from fea3d.core.materials.elasticity import stiffness_matrix
 from fea3d.core.schemas import OrthotropicElasticity
 
 SHEAR_FACTOR = 5 / 6  # rectangular section
@@ -76,24 +77,6 @@ def analytical_tip_deflection(case: CantileverCase) -> float:
     bending = case.tip_force * case.length**3 / (3 * el.E1 * case.second_moment)
     shear = case.tip_force * case.length / (SHEAR_FACTOR * el.G13 * case.area)
     return bending + shear
-
-
-def orthotropic_stiffness(el: OrthotropicElasticity) -> np.ndarray:
-    """6x6 stiffness in Voigt order (11, 22, 33, 23, 13, 12), engineering shear strains.
-
-    Minimal version for this prototype; the material module (pedido 08) adds the
-    stability check and rotation to global axes.
-    """
-    compliance = np.zeros((6, 6))
-    compliance[:3, :3] = [
-        [1 / el.E1, -el.nu12 / el.E1, -el.nu13 / el.E1],
-        [-el.nu12 / el.E1, 1 / el.E2, -el.nu23 / el.E2],
-        [-el.nu13 / el.E1, -el.nu23 / el.E2, 1 / el.E3],
-    ]
-    compliance[3, 3] = 1 / el.G23
-    compliance[4, 4] = 1 / el.G13
-    compliance[5, 5] = 1 / el.G12
-    return np.linalg.inv(compliance)
 
 
 def _voigt(strain):
@@ -153,7 +136,7 @@ def fe_tip_deflection(case: CantileverCase, divisions: int, order: int = 2) -> C
     def vertical_displacement(w):
         return w.u[2]
 
-    stiffness = _stiffness_form(orthotropic_stiffness(case.elasticity)).assemble(basis)
+    stiffness = _stiffness_form(stiffness_matrix(case.elasticity)).assemble(basis)
     force = load.assemble(end)
     clamped = basis.get_dofs(lambda x: x[0] < tol)
     displacement = solve(*condense(stiffness, force, D=clamped))

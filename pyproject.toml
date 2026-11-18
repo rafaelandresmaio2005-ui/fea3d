@@ -50,6 +50,7 @@ dependencies = [
 fea3d-inspect = "fea3d.core.slicer.inspect:main"
 fea3d-3mf = "fea3d.core.slicer.model3mf:main"
 fea3d-mesh = "fea3d.core.geometry.mesh_repair:main"
+fea3d-materials = "fea3d.core.materials.library:main"
 
 [project.optional-dependencies]
 dev = ["pytest", "ruff"]
@@ -80,6 +81,11 @@ select = [
     "NPY", # numpy
     "RUF", # ruff-specific
 ]
+
+[tool.ruff.lint.per-file-ignores]
+# SIM300 takes engineering names in capitals (E1, G12) for constants and asks for
+# "approx(3200) == E1", which reads worse.
+"tests/**" = ["SIM300"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["fea3d"]

@@ -2,46 +2,22 @@
 
 from itertools import pairwise
 
-import numpy as np
 import pytest
 
-from fea3d.core.schemas import OrthotropicElasticity
 from fea3d.core.verification.cantilever import (
     EXAMPLE_PLA,
     CantileverCase,
     analytical_tip_deflection,
     convergence_study,
     fe_tip_deflection,
-    orthotropic_stiffness,
 )
 
 CASE = CantileverCase(EXAMPLE_PLA)
 
 
-def _isotropic(E: float, nu: float) -> OrthotropicElasticity:
-    G = E / (2 * (1 + nu))
-    return OrthotropicElasticity(E1=E, E2=E, E3=E, G12=G, G13=G, G23=G, nu12=nu, nu13=nu, nu23=nu)
-
-
 def test_analytical_tip_deflection():
     # 100 x 10 x 10 mm, 100 N: bending 12.5 mm (E1 = 3200 MPa) + shear 0.12 mm (G13 = 1000 MPa)
     assert analytical_tip_deflection(CASE) == pytest.approx(12.5 + 0.12)
-
-
-def test_stiffness_of_an_isotropic_material_matches_lame():
-    E, nu = 2000.0, 0.3
-    lam = E * nu / ((1 + nu) * (1 - 2 * nu))
-    mu = E / (2 * (1 + nu))
-    expected = np.zeros((6, 6))
-    expected[:3, :3] = lam
-    expected[np.diag_indices(3)] += 2 * mu
-    expected[3:, 3:] = mu * np.eye(3)
-    np.testing.assert_allclose(orthotropic_stiffness(_isotropic(E, nu)), expected, atol=1e-9)
-
-
-def test_stiffness_is_symmetric():
-    stiffness = orthotropic_stiffness(EXAMPLE_PLA)
-    np.testing.assert_allclose(stiffness, stiffness.T, rtol=1e-12)
 
 
 @pytest.mark.parametrize(("order", "divisions"), [(1, (1, 2, 4)), (2, (1, 2, 3))])

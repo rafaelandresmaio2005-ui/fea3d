@@ -44,6 +44,14 @@ A versão de referência da especificação é a online, editável: https://clau
   - O defeito do `x_frame_SW_right.stl` eram 2 pares de triângulos iguais com orientação oposta, uma parede sem espessura. Depois da reparação fica um sólido de 41 231,6 mm³, sem a superfície mexer.
   - O fTetWild corre num processo à parte, porque já rebentou uma vez (segmentation fault). Não é determinístico: a malha reconstruída muda de execução para execução, sempre dentro da tolerância.
 
+- **Materiais (pedido 08):**
+  - `fea3d.core.materials.elasticity` monta a matriz de rigidez 6×6 a partir das 9 constantes. Recusa constantes que não dão uma matriz definida positiva e explica porquê. Roda a matriz para os eixos globais, um elemento ou muitos de uma vez.
+  - Convenção: ordem de Voigt (11, 22, 33, 23, 13, 12) com distorções de engenharia. Eixos locais 1 = cordão, 2 = transversal na camada, 3 = Z.
+  - A base está em `src/fea3d/core/materials/data/materials.yaml`, com PLA, PETG, ABS, ASA e TPU 95A, todos **não calibrados**. Os valores são indicativos, só para a app funcionar até haver ensaios.
+  - Um ficheiro do utilizador com o mesmo `id` substitui o material da base.
+  - `fea3d-materials [meu.yaml]` lista a base e verifica os ficheiros do utilizador.
+  - A viga do pedido 03 passou a usar este módulo.
+
 ## Instalar o ambiente
 
 Requer um Mac com Apple Silicon, macOS 15 ou mais recente e Homebrew.
