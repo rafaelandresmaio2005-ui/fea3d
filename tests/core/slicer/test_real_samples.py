@@ -13,6 +13,7 @@ import trimesh
 from fea3d.core.geometry.mesh_check import check_mesh
 from fea3d.core.geometry.mesh_repair import repair_mesh
 from fea3d.core.geometry.regions import Region, RegionSettings, segment
+from fea3d.core.geometry.tetmesh import build_tetmesh, check_tetmesh
 from fea3d.core.slicer.archive import read_slicer_file
 from fea3d.core.slicer.compare import compare, read_gcode_paths
 from fea3d.core.slicer.gcode_markers import Dialect, Marker
@@ -236,3 +237,17 @@ def test_regions_match_the_bambu_gcode():
         assert agreement.by_region[region] > 0.97, region
     # The slicer's layers are the ones the segmentation made.
     assert len(segmentation.layers) == 80
+
+
+@pytest.mark.skipif(not TRAVEL_CASE.exists(), reason="no travel_case in amostras/")
+def test_real_part_gets_a_valid_tetrahedral_mesh():
+    """Pedido 10's acceptance test: the mesh of a real part is valid."""
+    model = read_3mf(TRAVEL_CASE)
+    obj = model.object("Q-tip Case (1).stl")
+    mesh = obj.mesh()
+    segmentation = segment(mesh, RegionSettings.from_slicer(model.settings_for(obj)))
+    tetmesh, _ = build_tetmesh(mesh, segmentation, edge_length=3.0)
+    assert check_tetmesh(tetmesh, mesh.volume) == []
+    # The regions of the elements add up close to those of the layers.
+    for region, volume in tetmesh.region_volumes().items():
+        assert volume == pytest.approx(segmentation.volumes()[region], rel=0.25), region

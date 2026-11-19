@@ -93,6 +93,10 @@ class RegionSettings:
     min_sparse_infill_area: float = 0.0
     #: How far top and bottom surfaces spread into the infill next to them (mm).
     solid_margin: float = 0.0
+    #: Line direction (degrees from +X) of the sparse infill pattern.
+    infill_direction: float = 45.0
+    #: Line direction of solid layers on even layers; odd layers turn 90 degrees.
+    solid_infill_direction: float = 45.0
 
     def __post_init__(self):
         if self.layer_height <= 0 or self.first_layer_height <= 0:
@@ -131,6 +135,10 @@ class RegionSettings:
             one_wall_on_top=one_wall,
             min_sparse_infill_area=_number(values, "minimum_sparse_infill_area", 0.0),
             solid_margin=SOLID_MARGIN,
+            infill_direction=_number(values, "infill_direction", 45.0),
+            solid_infill_direction=_number(
+                values, "solid_infill_direction", _number(values, "infill_direction", 45.0)
+            ),
         )
 
     @classmethod
@@ -146,6 +154,13 @@ class RegionSettings:
             bottom_layers=settings.bottom_layers,
             solid_margin=SOLID_MARGIN,
         )
+
+    def solid_direction(self, layer: int) -> float:
+        """Line direction (degrees) of solid layer ``layer`` (0 = first layer).
+
+        Checked on a Bambu Studio P2S file: 45 degrees on even layers, 135 on odd ones.
+        """
+        return self.solid_infill_direction + 90.0 * (layer % 2)
 
     def spacing(self, width: float, height: float) -> float:
         """Distance between neighbouring lines of ``width`` in a layer of ``height``."""

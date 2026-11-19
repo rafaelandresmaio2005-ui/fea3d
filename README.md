@@ -59,6 +59,16 @@ A versão de referência da especificação é a online, editável: https://clau
   - Para lá chegar, as superfícies de topo e base alargam 1 mm para dentro do enchimento, como fazem os slicers. Este valor foi ajustado nesta peça e falta confirmá-lo noutra.
   - Ainda não aplica: modificadores, intervalos de altura, altura de camada variável, o sólido extra de "ensure vertical shell thickness" e as larguras variáveis das paredes Arachne.
 
+- **Malha de tetraedros (pedido 10):**
+  - `fea3d-tetmesh projeto.3mf --object N --size 2 -o peça.vtu --picture corte.png` faz a malha com o fTetWild, num processo à parte. Se ele rebentar, tenta outra vez e depois tenta sem otimização.
+  - Cada elemento guarda a região (a que tem mais dos seus 5 pontos de amostra) e a fração de parede, sólido e enchimento.
+  - Guarda também os eixos 1-2-3:
+    - 3 = Z;
+    - 1 = direção do cordão: ao longo do contorno nas paredes; a 45° e 135° alternados por camada no sólido (confirmado no G-code da P2S); a direção do padrão no enchimento.
+  - O ficheiro VTK tem estes dados por elemento. No ParaView: Cell Centers, depois Glyph com `axis_1`. A imagem `--picture` mostra um corte horizontal com as direções.
+  - Peça real (Q-tip Case, elementos de 2 mm): 62 mil tetraedros em cerca de 30 s, volume a −0,1 % do da peça, qualidade mínima 0,39.
+  - Com elementos maiores do que as paredes e cascas, 66 % dos elementos misturam regiões. As frações ficam guardadas para a homogeneização (pedidos 11–12).
+
 ## Instalar o ambiente
 
 Requer um Mac com Apple Silicon, macOS 15 ou mais recente e Homebrew.

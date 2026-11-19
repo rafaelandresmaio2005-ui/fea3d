@@ -231,7 +231,7 @@ def test_ftetwild_crash_does_not_take_the_app_down(monkeypatch):
     import subprocess
     import sys
 
-    from fea3d.core.geometry import mesh_repair
+    from fea3d.core.geometry import tetwild_worker
 
     real_run = subprocess.run
 
@@ -239,7 +239,7 @@ def test_ftetwild_crash_does_not_take_the_app_down(monkeypatch):
         crash = "import os, signal; os.kill(os.getpid(), signal.SIGSEGV)"
         return real_run([sys.executable, "-c", crash], **kwargs)
 
-    monkeypatch.setattr(mesh_repair.subprocess, "run", crashing_run)
+    monkeypatch.setattr(tetwild_worker.subprocess, "run", crashing_run)
     result = repair_mesh(self_crossing())
     assert result.steps == ()
     assert "the surface could not be rebuilt: fTetWild crashed (signal 11)" in result.warnings

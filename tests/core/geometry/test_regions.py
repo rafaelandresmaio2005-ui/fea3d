@@ -172,6 +172,8 @@ def test_settings_from_the_slicer():
         one_wall_on_top=True,
         min_sparse_infill_area=15,
         solid_margin=SOLID_MARGIN,
+        infill_direction=45.0,
+        solid_infill_direction=45.0,
     )
     orca = {**values, "top_one_wall_type": "none", "only_one_wall_top": "1"}
     assert RegionSettings.from_slicer(orca).one_wall_on_top

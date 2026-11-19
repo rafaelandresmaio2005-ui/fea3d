@@ -20,9 +20,7 @@ so the user is warned whenever the geometry changed.
 """
 
 import argparse
-import subprocess
 import sys
-import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -32,6 +30,7 @@ import trimesh
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import breadth_first_order, connected_components
 
+from fea3d.core.geometry import tetwild_worker
 from fea3d.core.geometry.mesh_check import (
     DEGENERATE_HEIGHT,
     MERGE_TOLERANCE,
@@ -363,10 +362,13 @@ class _Repair:
         deterministic: the triangles differ from run to run, always within the envelope.
         """
         try:
-            nodes, faces = _run_tetwild(self.vertices, self.faces, epsilon)
-        except RuntimeError as error:
+            result = tetwild_worker.run(
+                self.vertices, self.faces, mode="surface", epsilon=epsilon, optimize=False
+            )
+        except tetwild_worker.TetWildError as error:
             self.notes.append(f"the surface could not be rebuilt: {error}")
             return False
+        nodes, faces = result["nodes"], result["faces"].astype(np.int64)
         if len(faces) == 0:
             self.notes.append("the surface could not be rebuilt: fTetWild found no solid inside")
             return False
@@ -401,29 +403,6 @@ def _is_simple(polygon: np.ndarray) -> bool:
     o3 = orient(p[j], q[j], p[i])
     o4 = orient(p[j], q[j], q[i])
     return not np.any((o1 * o2 < 0) & (o3 * o4 < 0))
-
-
-def _run_tetwild(
-    vertices: np.ndarray, faces: np.ndarray, epsilon: float
-) -> tuple[np.ndarray, np.ndarray]:
-    with tempfile.TemporaryDirectory(prefix="fea3d-tetwild-") as folder:
-        source, target = Path(folder, "in.npz"), Path(folder, "out.npz")
-        np.savez(source, vertices=vertices, faces=faces, epsilon=epsilon)
-        done = subprocess.run(
-            [sys.executable, "-m", "fea3d.core.geometry.tetwild_worker", source, target],
-            capture_output=True,
-            text=True,
-            check=False,
-            # fTetWild writes a debug file (__tracked_surface.stl) in the working folder.
-            cwd=folder,
-        )
-        if done.returncode != 0 or not target.exists():
-            detail = done.stderr.strip().splitlines()[-1:] or [f"exit code {done.returncode}"]
-            if done.returncode < 0:
-                detail = [f"fTetWild crashed (signal {-done.returncode})"]
-            raise RuntimeError(detail[0])
-        with np.load(target) as data:
-            return data["nodes"], data["faces"].astype(np.int64)
 
 
 def surface_deviation(original: trimesh.Trimesh, repaired: trimesh.Trimesh, solid: bool) -> float:
