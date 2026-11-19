@@ -23,3 +23,5 @@ amostras/
 
 # Meshes written at the top of the project by hand (e.g. fea3d-mesh --repair out.stl).
 /*.stl
+/*.png
+/*.vtu
