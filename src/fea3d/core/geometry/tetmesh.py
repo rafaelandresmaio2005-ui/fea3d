@@ -13,8 +13,14 @@ Each element gets:
 
   - 3 is always +Z, the stacking direction of the layers;
   - 1 is the bead direction: in walls, along the nearest edge of the layer outline (walls
-    follow the outline); in solid layers, the solid infill direction, turned 90 degrees
-    every other layer; in the sparse infill, the infill pattern direction;
+    follow the outline); in the sparse infill, the infill pattern direction; in solid
+    layers, the solid infill direction, turned 90 degrees every other layer.
+
+  An element of the solid region at least :data:`CROSS_PLY_LAYERS` layers tall holds
+  layers in both directions in equal parts: it is marked **cross-ply** and its axis 1 is
+  the direction of the even layers. Its stiffness must be the average of the layer turned
+  0 and 90 degrees about axis 3 (applied in the homogenization). Thinner elements keep
+  the direction of their own layer.
   - 2 = 3 x 1, across the bead in the layer plane.
 
 ``fea3d-tetmesh project.3mf --object NAME --size 2 -o part.vtu`` writes a VTK file with
@@ -33,6 +39,9 @@ import trimesh
 
 from fea3d.core.geometry import tetwild_worker
 from fea3d.core.geometry.regions import Region, Segmentation, _edges
+
+#: Height, in layers, from which a solid element counts as cross-ply.
+CROSS_PLY_LAYERS = 2
 
 #: Default target edge length of the elements (mm).
 DEFAULT_EDGE_LENGTH = 2.0
@@ -53,6 +62,8 @@ class TetMesh:
     axes: np.ndarray  # (M, 3, 3) columns: local axes 1, 2, 3 in global coordinates
     #: (M, 3) share of each element in WALL, SOLID and INFILL (5 sample points).
     fractions: np.ndarray
+    #: (M,) solid elements tall enough to hold layers in both directions (see above).
+    cross_ply: np.ndarray
 
     def __len__(self) -> int:
         return len(self.tets)
@@ -95,6 +106,7 @@ class TetMesh:
             "fraction_wall": [self.fractions[:, 0]],
             "fraction_solid": [self.fractions[:, 1]],
             "fraction_infill": [self.fractions[:, 2]],
+            "cross_ply": [self.cross_ply.astype(np.int32)],
             "volume": [self.volumes()],
             "quality": [self.quality()],
         }
@@ -207,9 +219,16 @@ def element_regions(
 
 
 def element_axes(
-    centroids: np.ndarray, regions: np.ndarray, segmentation: Segmentation
-) -> tuple[np.ndarray, np.ndarray]:
-    """Layer and local axes (see the module docstring) of elements by centroid and region."""
+    centroids: np.ndarray,
+    regions: np.ndarray,
+    segmentation: Segmentation,
+    heights: np.ndarray | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Layer, local axes and cross-ply flag (see the module docstring) of each element.
+
+    ``heights`` is the Z extent of each element (mm); None treats them all as thinner
+    than a layer.
+    """
     n_layers = len(segmentation.layers)
     layers = segmentation.layer_of(centroids[:, 2])
     # Centroids a hair above or below the solid belong to the nearest layer.
@@ -220,12 +239,17 @@ def element_axes(
     infill = regions == Region.INFILL
     directions[infill] = _angle(settings.infill_direction)
     solid = regions == Region.SOLID
-    directions[solid] = _angle([settings.solid_direction(int(k)) for k in layers[solid]])
+    if heights is None:
+        heights = np.zeros(len(centroids))
+    cross_ply = solid & (heights >= CROSS_PLY_LAYERS * settings.layer_height - 1e-9)
+    thin = solid & ~cross_ply
+    directions[thin] = _angle([settings.solid_direction(int(k)) for k in layers[thin]])
+    directions[cross_ply] = _angle(settings.solid_direction(0))
     for layer in np.unique(layers[regions == Region.WALL]):
         members = np.flatnonzero((regions == Region.WALL) & (layers == layer))
         edges = _edges(segmentation.layers[layer].outline)
         directions[members] = _segment_directions(centroids[members, :2], edges)
-    return layers, _rotation(directions)
+    return layers, _rotation(directions), cross_ply
 
 
 def build_tetmesh(
@@ -237,8 +261,10 @@ def build_tetmesh(
     nodes, tets, notes = tetrahedralize(mesh, edge_length)
     tets = tetwild_worker.orient_tets(nodes, tets)
     regions, fractions = element_regions(nodes, tets, segmentation)
-    layers, axes = element_axes(nodes[tets].mean(axis=1), regions, segmentation)
-    return TetMesh(nodes, tets, regions, layers, axes, fractions), notes
+    corners = nodes[tets]
+    heights = np.ptp(corners[:, :, 2], axis=1)
+    layers, axes, cross_ply = element_axes(corners.mean(axis=1), regions, segmentation, heights)
+    return TetMesh(nodes, tets, regions, layers, axes, fractions, cross_ply), notes
 
 
 def check_tetmesh(tetmesh: TetMesh, solid_volume: float) -> list[str]:
@@ -291,6 +317,10 @@ def format_tetmesh(name: str, tetmesh: TetMesh, solid_volume: float, notes: list
             f"  {region.name.lower():6s} {count:7d} elements {volume:10.1f} mm³ "
             f"{volume / total:6.1%}"
         )
+    cross = int(tetmesh.cross_ply.sum())
+    solid = int((tetmesh.regions == Region.SOLID).sum())
+    if solid:
+        lines.append(f"  {cross} of {solid} solid elements are cross-ply (layers at 0 and 90°)")
     mixed = int((tetmesh.fractions.max(axis=1) < 1).sum())
     lines.append(f"  {mixed} elements ({mixed / len(tetmesh):.0%}) mix two or more regions")
     problems = check_tetmesh(tetmesh, solid_volume)

@@ -72,6 +72,16 @@ def test_axes_are_rotations_with_axis_3_up(box_mesh):
     np.testing.assert_allclose(axes[:, :, 1], np.cross(axes[:, :, 2], axes[:, :, 0]), atol=1e-12)
 
 
+def test_solid_elements_of_a_coarse_mesh_are_cross_ply(box_mesh):
+    _, tetmesh, _ = box_mesh
+    solid = tetmesh.regions == Region.SOLID
+    tall = np.ptp(tetmesh.nodes[tetmesh.tets][:, :, 2], axis=1) >= 0.4
+    assert solid.any()
+    assert (tetmesh.cross_ply == (solid & tall)).all()
+    # All cross-ply elements share one axis 1, the direction of the even layers.
+    assert angle_of(tetmesh.axes[tetmesh.cross_ply]) == pytest.approx(45)
+
+
 def test_regions_and_fractions(box_mesh):
     _, tetmesh, _ = box_mesh
     np.testing.assert_allclose(tetmesh.fractions.sum(axis=1), 1)
@@ -121,8 +131,10 @@ def test_report(box_mesh):
 SEGMENTATION = segment(block(), SETTINGS)
 
 
-def directions(points, regions) -> np.ndarray:
-    _, axes = element_axes(np.array(points, dtype=float), np.array(regions), SEGMENTATION)
+def directions(points, regions, heights=None) -> np.ndarray:
+    _, axes, _ = element_axes(
+        np.array(points, dtype=float), np.array(regions), SEGMENTATION, heights
+    )
     return angle_of(axes)
 
 
@@ -137,12 +149,24 @@ def test_solid_layers_alternate():
     assert angles == pytest.approx([45, 135, 45])
 
 
+def test_tall_solid_elements_are_cross_ply():
+    # 0.39 mm tall: within two layers, keeps its layer's direction; 0.4 mm: both directions.
+    points = [[10, 10, 0.3], [10, 10, 0.3], [10, 10, 0.5]]
+    heights = np.array([0.39, 0.4, 2.0])
+    _, axes, cross_ply = element_axes(np.array(points), np.array([2, 2, 2]), SEGMENTATION, heights)
+    assert cross_ply.tolist() == [False, True, True]
+    assert angle_of(axes) == pytest.approx([135, 45, 45])
+    # Walls and infill are never cross-ply.
+    _, _, flags = element_axes(np.array(points), np.array([1, 3, 3]), SEGMENTATION, heights)
+    assert not flags.any()
+
+
 def test_infill_uses_the_pattern_direction():
     assert directions([[10, 10, 2]], [3]) == pytest.approx([30])
 
 
 def test_centroids_slightly_outside_take_the_nearest_layer():
-    layers, _ = element_axes(
+    layers, _, _ = element_axes(
         np.array([[10.0, 10, 4.05], [10, 10, -0.05]]), np.array([2, 2]), SEGMENTATION
     )
     assert layers.tolist() == [19, 0]
@@ -215,19 +239,28 @@ def test_repeated_failure_is_raised(monkeypatch):
 
 def test_problems_are_reported():
     nodes = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [5, 5, 5]], dtype=float)
-    axes = np.eye(3)[None].repeat(1, axis=0)
-    flat = TetMesh(
-        nodes, np.array([[0, 1, 2, 3]]), np.array([1]), np.array([0]), axes, np.array([[1.0, 0, 0]])
-    )
+    one = {
+        "tets": np.array([[0, 1, 2, 3]]),
+        "regions": np.array([1]),
+        "layers": np.array([0]),
+        "axes": np.eye(3)[None],
+        "fractions": np.array([[1.0, 0, 0]]),
+        "cross_ply": np.array([False]),
+    }
+    flat = TetMesh(nodes, **one)
     problems = check_tetmesh(flat, solid_volume=1.0)
     assert any("differs from the solid's" in p for p in problems)
     assert "1 nodes belong to no element" in problems
-    bad_axes = TetMesh(nodes[:4], flat.tets, flat.regions, flat.layers, -axes, flat.fractions)
-    assert "some local axes are not a proper rotation" in check_tetmesh(bad_axes, 1 / 6)
-    assert check_tetmesh(
-        TetMesh(
-            nodes, np.zeros((0, 4), int), *(np.zeros(0),) * 2, np.zeros((0, 3, 3)), np.zeros((0, 3))
-        ),
-        1,
-    ) == ["the mesh has no elements"]
     assert math.isclose(flat.volumes()[0], 1 / 6)
+    bad_axes = TetMesh(nodes[:4], **{**one, "axes": -np.eye(3)[None]})
+    assert "some local axes are not a proper rotation" in check_tetmesh(bad_axes, 1 / 6)
+    empty = TetMesh(
+        nodes,
+        np.zeros((0, 4), int),
+        np.zeros(0, int),
+        np.zeros(0, int),
+        np.zeros((0, 3, 3)),
+        np.zeros((0, 3)),
+        np.zeros(0, bool),
+    )
+    assert check_tetmesh(empty, 1) == ["the mesh has no elements"]
