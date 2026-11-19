@@ -25,7 +25,8 @@ Each element gets:
 
 ``fea3d-tetmesh project.3mf --object NAME --size 2 -o part.vtu`` writes a VTK file with
 the region, layer and axes of every element (in ParaView: Cell Centers, then Glyph on
-``axis_1``), and ``--picture cut.png`` a horizontal cut with the bead directions.
+``axis_1``), and ``--picture cut.png`` a horizontal cut with the bead directions (in
+solid elements, the direction of the layer at the height of the cut).
 """
 
 import argparse
@@ -330,9 +331,37 @@ def format_tetmesh(name: str, tetmesh: TetMesh, solid_volume: float, notes: list
     return "\n".join(lines)
 
 
-def save_axes_picture(tetmesh: TetMesh, path: str | Path, z: float | None = None) -> None:
+def layer_directions(
+    regions: np.ndarray, axis_1: np.ndarray, z: float, segmentation: Segmentation | None
+) -> tuple[np.ndarray, str]:
+    """Axis 1 of elements cut at height ``z``, with solid ones turned to the line direction
+    of the layer printed there; and a note naming that layer ("" without one)."""
+    axis_1 = np.array(axis_1, dtype=float)
+    if segmentation is None:
+        return axis_1, ""
+    layer = int(segmentation.layer_of(np.array([z]))[0])
+    if layer < 0:
+        return axis_1, ""
+    angle = segmentation.settings.solid_direction(layer)
+    solid = np.asarray(regions) == Region.SOLID
+    axis_1[solid, :2] = _angle(angle)
+    axis_1[solid, 2] = 0
+    return axis_1, f"layer {layer}: solid lines at {angle % 180:g}°"
+
+
+def save_axes_picture(
+    tetmesh: TetMesh,
+    path: str | Path,
+    z: float | None = None,
+    segmentation: Segmentation | None = None,
+) -> None:
     """PNG of a horizontal cut through the mesh at height ``z`` (default: mid-height),
-    coloured by region, with an arrow along axis 1 (the bead) on each cut element."""
+    coloured by region, with an arrow along axis 1 (the bead) on each cut element.
+
+    With ``segmentation``, the arrows of solid elements show the line direction of the
+    layer printed at ``z``, as the slicer's preview does, instead of the element's own
+    axis (cross-ply elements span layers in both directions; see the module docstring).
+    """
     import pyvista as pv
 
     if z is None:
@@ -346,7 +375,11 @@ def save_axes_picture(tetmesh: TetMesh, path: str | Path, z: float | None = None
         raise ValueError(f"the mesh has no elements at z = {z:g} mm")
     colours = {Region.WALL: "#e6550d", Region.SOLID: "#31a354", Region.INFILL: "#9e9ac8"}
     centres = cut.cell_centers()
-    centres["axis_1"] = cut.cell_data["axis_1"]
+    axis_1, note = layer_directions(
+        cut.cell_data["region"], cut.cell_data["axis_1"], z, segmentation
+    )
+    title = f"cut at z = {z:.2f} mm" + (f" ({note})" if note else "")
+    centres["axis_1"] = axis_1
     # Arrow length: about the typical element edge.
     size = float(np.median(np.cbrt(6 * np.sqrt(2) * np.abs(tetmesh.volumes()))))
     # Zoom on a 30 mm window at the corner of the cut nearest its top-left.
@@ -381,7 +414,7 @@ def save_axes_picture(tetmesh: TetMesh, path: str | Path, z: float | None = None
             plotter.add_text("zoom: arrows along axis 1 (bead)", font_size=11)
         else:
             plotter.add_legend(bcolor="white", face="rectangle", size=(0.18, 0.18))
-            plotter.add_text(f"cut at z = {z:.2f} mm", font_size=11)
+            plotter.add_text(title, font_size=11)
             frame = pv.Box(bounds=zoom).outline()
             plotter.add_mesh(frame, color="black", line_width=2)
         plotter.view_xy()
@@ -429,7 +462,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         tetmesh.save_vtu(args.output)
         print(f"written to {args.output}")
     if args.picture:
-        save_axes_picture(tetmesh, args.picture, args.z)
+        save_axes_picture(tetmesh, args.picture, args.z, segmentation)
         print(f"picture written to {args.picture}")
     return 0 if not check_tetmesh(tetmesh, mesh.volume) else 1
 

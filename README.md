@@ -66,6 +66,8 @@ A versão de referência da especificação é a online, editável: https://clau
     - 3 = Z;
     - 1 = direção do cordão: ao longo do contorno nas paredes; a 45° e 135° alternados por camada no sólido (confirmado no G-code da P2S); a direção do padrão no enchimento.
   - Num elemento sólido com 2 ou mais camadas de altura (o habitual com elementos de 2 mm) há linhas a 45° e a 135° em partes iguais. Por isso fica marcado como "cruzado" (`cross_ply`), com o eixo 1 a 45°. A rigidez dele vai ser a média das duas orientações, aplicada na homogeneização.
+  - A imagem `--picture` mostra no sólido a direção da camada impressa à altura do corte, como a pré-visualização do slicer (por exemplo, a z = 2,5 mm 45° e a z = 2,7 mm 135°). O cálculo continua a usar a média nos elementos cruzados.
+  - **Decisão (19 nov. 2026):** uma malha que segue as camadas, com elementos da altura de uma camada e cada um com a direção real, fica para o nível N2: voxelização do G-code e solver por voxel (pedidos 23–24).
   - O ficheiro VTK tem estes dados por elemento. No ParaView: Cell Centers, depois Glyph com `axis_1`. A imagem `--picture` mostra um corte horizontal com as direções.
   - Peça real (Q-tip Case, elementos de 2 mm): 62 mil tetraedros em cerca de 30 s, volume a −0,1 % do da peça, qualidade mínima 0,39.
   - Com elementos maiores do que as paredes e cascas, 66 % dos elementos misturam regiões. As frações ficam guardadas para a homogeneização (pedidos 11–12).

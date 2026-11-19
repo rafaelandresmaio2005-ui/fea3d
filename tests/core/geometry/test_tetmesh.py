@@ -17,6 +17,7 @@ from fea3d.core.geometry.tetmesh import (
     element_axes,
     element_regions,
     format_tetmesh,
+    layer_directions,
     save_axes_picture,
     tetrahedralize,
 )
@@ -116,6 +117,37 @@ def test_picture_of_a_cut(box_mesh, tmp_path):
     assert path.stat().st_size > 10_000
     with pytest.raises(ValueError, match="no elements at z = 9"):
         save_axes_picture(tetmesh, tmp_path / "none.png", z=9.0)
+
+
+def test_picture_shows_the_layer_at_the_cut(box_mesh, tmp_path):
+    _, tetmesh, _ = box_mesh
+    path = tmp_path / "cut.png"
+    save_axes_picture(tetmesh, path, z=0.3, segmentation=SEGMENTATION)
+    assert path.stat().st_size > 10_000
+
+
+def test_layer_directions_of_a_cut():
+    regions = np.array([Region.WALL, Region.SOLID, Region.INFILL])
+    axis_1 = np.array([[0.0, 1, 0], [1, 1, 0], [1, 0, 0]]) / [[1], [np.sqrt(2)], [1]]
+    unchanged, note = layer_directions(regions, axis_1, 0.3, None)
+    np.testing.assert_allclose(unchanged, axis_1)
+    assert note == ""
+    # Layer 1 (0.2-0.4 mm) is odd: its solid lines run at 135 degrees.
+    turned, note = layer_directions(regions, axis_1, 0.3, SEGMENTATION)
+    assert note == "layer 1: solid lines at 135°"
+    assert angle_of(_as_axes(turned)) == pytest.approx([90, 135, 0])
+    # Layer 2 is even: 45 degrees.
+    turned, note = layer_directions(regions, axis_1, 0.5, SEGMENTATION)
+    assert note == "layer 2: solid lines at 45°"
+    assert angle_of(_as_axes(turned))[1] == pytest.approx(45)
+    # Outside the part: nothing changes.
+    assert layer_directions(regions, axis_1, 9.0, SEGMENTATION)[1] == ""
+
+
+def _as_axes(axis_1: np.ndarray) -> np.ndarray:
+    axes = np.zeros((len(axis_1), 3, 3))
+    axes[:, :, 0] = axis_1
+    return axes
 
 
 def test_report(box_mesh):
