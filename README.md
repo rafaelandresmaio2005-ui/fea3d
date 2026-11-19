@@ -72,6 +72,14 @@ A versão de referência da especificação é a online, editável: https://clau
   - Peça real (Q-tip Case, elementos de 2 mm): 62 mil tetraedros em cerca de 30 s, volume a −0,1 % do da peça, qualidade mínima 0,39.
   - Com elementos maiores do que as paredes e cascas, 66 % dos elementos misturam regiões. As frações ficam guardadas para a homogeneização (pedidos 11–12).
 
+- **Homogeneização do enchimento (pedido 11):**
+  - `fea3d.core.homogenization` calcula a rigidez efetiva (C_eff) de um padrão de enchimento num RVE periódico de voxels. Usa elementos finitos hexaédricos, condições periódicas e os 6 casos de deformação, e resolve com o pyamg.
+  - O solver dá a solução exata num laminado (fórmula de Backus) e num bloco maciço.
+  - Padrão gyroid: a superfície do gyroid percorrida camada a camada com a largura da linha, até dar a densidade pedida.
+  - Material sólido: o do cordão, com a média sobre todas as direções no plano da camada, porque o gyroid tem linhas em todas as direções.
+  - A resolução escolhe-se sozinha (de 32 a 96 voxels), para haver cerca de 4 voxels na espessura da linha.
+  - `fea3d-rve --material pla --pattern gyroid --densities 10,20,30,40,50` mostra a tabela. Em PLA: Ex/Es = 0,020 a 10 %, 0,078 a 30 % e 0,19 a 50 % (ajuste Ex/Es ≈ 0,46·ρ^1,39). Tudo dentro dos limites de Voigt e Reuss.
+
 ## Instalar o ambiente
 
 Requer um Mac com Apple Silicon, macOS 15 ou mais recente e Homebrew.

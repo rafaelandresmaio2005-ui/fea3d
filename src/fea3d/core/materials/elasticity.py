@@ -14,6 +14,7 @@ Conventions, used everywhere in FEA3D:
 Units are the internal ones (MPa); the functions do not depend on them.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -187,3 +188,26 @@ def global_moduli(C_global: np.ndarray) -> DirectionalModuli:
         E=tuple(float(1 / S[i, i]) for i in range(3)),
         G=tuple(float(1 / S[i, i]) for i in range(3, 6)),
     )
+
+
+def rotation_about_z(degrees: float | np.ndarray) -> np.ndarray:
+    """Rotation(s) by ``degrees`` about +Z, as (..., 3, 3)."""
+    angle = np.radians(np.asarray(degrees, dtype=float))
+    c, s = np.cos(angle), np.sin(angle)
+    R = np.zeros((*angle.shape, 3, 3))
+    R[..., 0, 0], R[..., 0, 1], R[..., 1, 0], R[..., 1, 1] = c, -s, s, c
+    R[..., 2, 2] = 1
+    return R
+
+
+def in_plane_average(C: np.ndarray, angles: Sequence[float] | None = None) -> np.ndarray:
+    """Average of C turned about Z (Voigt average over the bead directions).
+
+    With no ``angles``, every direction in the layer plane counts the same: the result is
+    transversely isotropic about Z (12 equally spaced angles average the 4th-order terms
+    exactly). ``angles=(0, 90)`` gives a cross-ply stack of equal layers.
+    """
+    if angles is None:
+        angles = np.arange(12) * 15.0
+    rotated = rotate_stiffness(C, rotation_about_z(np.asarray(angles, dtype=float)))
+    return rotated.mean(axis=0)
