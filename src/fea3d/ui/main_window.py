@@ -209,6 +209,8 @@ class MainWindow(QMainWindow):
         self.results_dock.toggleView(False)
         self.showing_results = False
         self.load_panel.finished.connect(self.open_results)
+        self.load_panel.compared.connect(self.open_comparison)
+        self.comparison_dialog = None
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
         self.log_dock = self._dock("log", self.log)
@@ -353,6 +355,17 @@ class MainWindow(QMainWindow):
         self.results_dock.toggleView(True)
         self.results_dock.raise_()
         self.message(self.tr("Results in {0}").format(folder))
+
+    def open_comparison(self, folder: str) -> None:
+        """Show the six orientations side by side."""
+        from fea3d.compute.compare import read_comparison
+        from fea3d.ui.comparison_dialog import ComparisonDialog
+
+        rows = read_comparison(folder)
+        self.comparison_dialog = ComparisonDialog(rows, self.preferences, self)
+        self.comparison_dialog.row_opened.connect(self.open_results)
+        self.comparison_dialog.show()
+        self.message(self.tr("Orientations compared in {0}").format(folder))
 
     def show_model(self) -> None:
         """Back from the results to the part and its load case."""

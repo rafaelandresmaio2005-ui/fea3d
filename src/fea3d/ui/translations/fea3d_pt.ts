@@ -4,6 +4,10 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>Orientations compared in {0}</source>
+        <translation>Orientações comparadas em {0}</translation>
+    </message>
+    <message>
         <source>Results</source>
         <translation>Resultados</translation>
     </message>
@@ -137,6 +141,18 @@
 </context>
 <context>
     <name>LoadCasePanel</name>
+    <message>
+        <source>Compare 6 orientations</source>
+        <translation>Comparar 6 orientações</translation>
+    </message>
+    <message>
+        <source>Comparing orientations…</source>
+        <translation>A comparar orientações…</translation>
+    </message>
+    <message>
+        <source>Orientations compared.</source>
+        <translation>Orientações comparadas.</translation>
+    </message>
     <message>
         <source>Add to the selected faces</source>
         <translation>Acrescentar às faces selecionadas</translation>
@@ -349,6 +365,61 @@ Deslocamento {3}
     <message>
         <source>τ23 (between layers)</source>
         <translation>τ23 (entre camadas)</translation>
+    </message>
+</context>
+<context>
+    <name>ComparisonDialog</name>
+    <message>
+        <source>Orientations compared</source>
+        <translation>Orientações comparadas</translation>
+    </message>
+    <message>
+        <source>Double-click a row to see its maps.</source>
+        <translation>Faça duplo clique numa linha para ver os mapas.</translation>
+    </message>
+    <message>
+        <source>Orientation</source>
+        <translation>Orientação</translation>
+    </message>
+    <message>
+        <source>Safety factor</source>
+        <translation>Coeficiente de segurança</translation>
+    </message>
+    <message>
+        <source>Largest displacement</source>
+        <translation>Maior deslocamento</translation>
+    </message>
+    <message>
+        <source>Critical point fails</source>
+        <translation>O ponto crítico falha</translation>
+    </message>
+    <message>
+        <source>As printed</source>
+        <translation>Como impressa</translation>
+    </message>
+    <message>
+        <source>Upside down</source>
+        <translation>Ao contrário</translation>
+    </message>
+    <message>
+        <source>Front face down</source>
+        <translation>Frente para baixo</translation>
+    </message>
+    <message>
+        <source>Back face down</source>
+        <translation>Trás para baixo</translation>
+    </message>
+    <message>
+        <source>Left side down</source>
+        <translation>Lado esquerdo para baixo</translation>
+    </message>
+    <message>
+        <source>Right side down</source>
+        <translation>Lado direito para baixo</translation>
+    </message>
+    <message>
+        <source>failed</source>
+        <translation>falhou</translation>
     </message>
 </context>
 </TS>

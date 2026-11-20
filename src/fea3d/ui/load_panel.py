@@ -66,6 +66,8 @@ class LoadItem:
 class LoadCasePanel(QWidget):
     #: The analysis finished; its results folder.
     finished = Signal(str)
+    #: The comparison of orientations finished; its folder.
+    compared = Signal(str)
     #: Items changed: (triangles, kind) of every item, for the 3D view.
     items_changed = Signal()
 
@@ -134,7 +136,10 @@ class LoadCasePanel(QWidget):
         self.run_button.clicked.connect(self.run)
         self.cancel_button = QPushButton()
         self.cancel_button.clicked.connect(self.cancel)
+        self.compare_button = QPushButton()
+        self.compare_button.clicked.connect(self.compare)
         buttons.addWidget(self.run_button)
+        buttons.addWidget(self.compare_button)
         buttons.addWidget(self.cancel_button)
         layout.addLayout(buttons)
         self.progress = QProgressBar()
@@ -172,6 +177,7 @@ class LoadCasePanel(QWidget):
         self.material_label.setText(self.tr("Material"))
         self.size_label.setText(self.tr("Element size"))
         self.run_button.setText(self.tr("Calculate"))
+        self.compare_button.setText(self.tr("Compare 6 orientations"))
         self.cancel_button.setText(self.tr("Cancel"))
         for spin, axis in zip(self.force, "xyz", strict=True):
             spin.setToolTip(self.tr("Force along {0}").format(axis))
@@ -271,6 +277,7 @@ class LoadCasePanel(QWidget):
             and any(i.kind in LOAD_KINDS for i in self.items)
         )
         self.run_button.setEnabled(ready and not running)
+        self.compare_button.setEnabled(ready and not running)
         self.cancel_button.setEnabled(running)
         self.remove_button.setEnabled(bool(self.items) and not running)
 
@@ -299,6 +306,22 @@ class LoadCasePanel(QWidget):
         self._update()
         return True
 
+    def compare(self) -> bool:
+        """The same analysis in the six orientations (pedido 20)."""
+        from fea3d.compute.compare import ComparisonJob
+
+        if self.project is None or self.object_id is None:
+            return False
+        root = self.results_root or self.project.parent / f"{self.project.stem} FEA3D"
+        self._destination = root / (time.strftime("%Y%m%d-%H%M%S") + "-orientations")
+        self.job = ComparisonJob(self.request(), self._destination)
+        self.job.start()
+        self.progress.setValue(0)
+        self.status.setText(self.tr("Comparing orientations…"))
+        self._timer.start()
+        self._update()
+        return True
+
     def cancel(self) -> None:
         if self.job is not None:
             self.job.cancel()
@@ -322,7 +345,15 @@ class LoadCasePanel(QWidget):
             if event.kind == "progress":
                 self.progress.setValue(round(100 * event.fraction))
                 stage = event.data.get("stage", "")
-                self.status.setText(stages.get(stage, stage))
+                text = stages.get(stage, stage)
+                if "orientation" in event.data:
+                    text = f"{event.data['orientation']}: {text}"
+                self.status.setText(text)
+            elif event.kind == "done" and "best" in event.data:
+                self._timer.stop()
+                self.progress.setValue(100)
+                self.status.setText(self.tr("Orientations compared."))
+                self.compared.emit(str(self._destination))
             elif event.kind == "done":
                 self._timer.stop()
                 self.progress.setValue(100)

@@ -162,6 +162,26 @@ A versão de referência da especificação é a online, editável: https://clau
   - um botão para voltar ao caso de carga.
   - **Falta o Rafael correr no Mac e dizer o que vê.**
 
+- **Comparador de orientações e MVP1 (pedido 20):**
+  - No painel do caso de carga, "Comparar 6 orientações" corre a mesma análise com cada face da peça para baixo.
+  - As cargas acompanham a peça. As camadas, as paredes e o enchimento mudam com a orientação.
+  - Corre pelo processo de cálculo, com um só progresso e "Cancelar".
+  - No fim abre uma tabela lado a lado com o SF (intervalo), o deslocamento máximo e o modo de falha; a melhor orientação fica a negrito. Um duplo clique abre os mapas dessa orientação.
+  - Os suportes que o slicer acrescentaria a saliências não entram na análise.
+  - Na Q-tip Case (ABS, base encastrada, 20 N no rebordo; 3,6 min), o SF nominal foi:
+
+    | Orientação | SF |
+    | --- | --- |
+    | ao contrário | 25,4 |
+    | como impressa | 37,5 |
+    | frente para baixo | 37,7 |
+    | trás para baixo | 40,3 |
+    | lado direito para baixo | 42,0 |
+    | lado esquerdo para baixo | 53,1 |
+
+  - O teste `test_mvp1_from_the_3mf_to_six_results` vai do 3MF aos resultados das 6 orientações pelos processos de cálculo.
+  - **O MVP1 está completo do lado do código; falta o Rafael experimentar a app no Mac (pedidos 17 a 20).**
+
 ## Instalar o ambiente
 
 Requer um Mac com Apple Silicon, macOS 15 ou mais recente e Homebrew.
