@@ -55,6 +55,9 @@ fea3d-regions = "fea3d.core.slicer.compare:main"
 fea3d-tetmesh = "fea3d.core.geometry.tetmesh:main"
 fea3d-rve = "fea3d.core.homogenization.tables:main"
 
+[project.gui-scripts]
+fea3d = "fea3d.ui.app:main"
+
 [project.optional-dependencies]
 dev = ["pytest", "ruff"]
 

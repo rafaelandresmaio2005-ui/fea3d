@@ -162,9 +162,11 @@ def test_cavity_survives_joining_bodies(with_cavity):
 def test_self_crossing_body_is_rebuilt():
     mesh = self_crossing()
     result = repair_mesh(mesh)
-    # fTetWild is not deterministic: some runs leave sliver triangles, which the join step
-    # then collapses.
-    assert actions(result) in (["rebuild"], ["rebuild", "join"])
+    # fTetWild is not deterministic: some runs leave sliver triangles (joined away) or
+    # surfaces touching at an edge (separated), tidied up after the rebuild.
+    steps = actions(result)
+    assert steps[0] == "rebuild"
+    assert set(steps[1:]) <= {"separate", "orient", "join"}
     assert result.after.is_solid
     assert result.geometry_changed
     assert "rebuild" in result.warnings[0]

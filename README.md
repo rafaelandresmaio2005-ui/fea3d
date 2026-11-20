@@ -136,6 +136,14 @@ A versão de referência da especificação é a online, editável: https://clau
   - cancelar termina também os processos do fTetWild e apaga a pasta de trabalho, porque os resultados só vão para o destino no fim;
   - na Q-tip Case a análise completa leva 37 s.
 
+- **Janela principal (pedido 17):** arranca com `fea3d [projeto.3mf]`.
+  - Painéis acopláveis (QtAds): vista 3D ao centro; Projeto, Propriedades e Registo à volta. Podem ser movidos, empilhados, soltos ou fechados, e a disposição fica guardada.
+  - Tema escuro por omissão, com opção de tema claro.
+  - Preferências (⌘,): idioma (sistema, EN ou PT), separador decimal à parte, e unidades de comprimento, força, tensão e temperatura.
+  - As traduções estão em `src/fea3d/ui/translations/fea3d_pt.ts`, editável no Qt Linguist (`pyside6-linguist`), sem passo de compilação.
+  - Os ícones Lucide ainda não estão incluídos.
+  - **Falta o Rafael correr a app no Mac e dizer o que vê.**
+
 ## Instalar o ambiente
 
 Requer um Mac com Apple Silicon, macOS 15 ou mais recente e Homebrew.
