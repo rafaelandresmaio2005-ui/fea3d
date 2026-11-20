@@ -130,6 +130,12 @@ A versão de referência da especificação é a online, editável: https://clau
   - As malhas da verificação são feitas com o gmsh, que é usado só aqui.
   - `fea3d.core.verification.calculix` exporta o modelo para o CalculiX (`.inp`, C3D10, material ANISO, apoios, as mesmas forças nodais) e compara os deslocamentos quando o `ccx` está no PATH ou em `FEA3D_CCX`. O Homebrew não tem o CalculiX.
 
+- **Processo de cálculo (pedido 16):** `fea3d.compute` corre a análise N1 toda fora da interface e sem Qt:
+  - etapas: 3MF → orientação → regiões → malha → enchimento → solver → Tsai-Wu → `results.yaml` e `fields.vtu`;
+  - o progresso chega em linhas JSON;
+  - cancelar termina também os processos do fTetWild e apaga a pasta de trabalho, porque os resultados só vão para o destino no fim;
+  - na Q-tip Case a análise completa leva 37 s.
+
 ## Instalar o ambiente
 
 Requer um Mac com Apple Silicon, macOS 15 ou mais recente e Homebrew.
