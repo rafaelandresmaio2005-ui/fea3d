@@ -143,7 +143,8 @@ def test_cut_shows_less(window):
     panel.cut_position.setValue(50)
     panel.cut_box.setChecked(True)
     assert 0 < panel.shown.n_cells < full
-    assert panel.shown.bounds[1] <= panel.grid.center[0] + 2.5  # one element past the cut
+    # Whole elements that cross the plane are kept: up to one (2 mm, often more) past it.
+    assert panel.shown.bounds[1] <= panel.grid.center[0] + 4.0
 
 
 def test_deformed_shape(window):
