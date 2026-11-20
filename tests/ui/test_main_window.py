@@ -45,7 +45,7 @@ def window(app, settings):
 
 def test_panels(window):
     titles = {d.objectName(): d.windowTitle() for d in window.docks.dockWidgetsMap().values()}
-    assert set(titles) == {"view", "project", "properties", "log"}
+    assert set(titles) == {"view", "project", "properties", "results", "log"}
     assert window.windowTitle() == "FEA3D"
     assert window.view_dock.isCentralWidget()
 

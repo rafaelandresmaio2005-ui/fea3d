@@ -43,6 +43,7 @@ from fea3d.ui.preferences import (
     load_preferences,
     save_preferences,
 )
+from fea3d.ui.results_panel import ResultsPanel, clear_scalar_bars
 from fea3d.ui.theme import VIEW_BACKGROUND, apply_theme
 
 #: Part, selected faces, supports, loads.
@@ -67,6 +68,7 @@ class View3D(QWidget):
         self.plotter.add_axes()
         layout.addWidget(self.plotter.interactor)
         self.mesh: pv.PolyData | None = None
+        self.picked_dataset: pv.DataSet | None = None
         self.picker = vtkCellPicker()
         self.picker.SetTolerance(0.0005)
         self._press: tuple[int, int] | None = None
@@ -112,6 +114,7 @@ class View3D(QWidget):
             return  # a drag rotates the view
         shift = bool(self.plotter.iren.interactor.GetShiftKey())
         if self.picker.Pick(x, y, 0, self.plotter.renderer) and self.picker.GetCellId() >= 0:
+            self.picked_dataset = pv.wrap(self.picker.GetDataSet())
             self.triangle_clicked.emit(int(self.picker.GetCellId()), shift)
         elif not shift:
             self.background_clicked.emit()
@@ -197,6 +200,15 @@ class MainWindow(QMainWindow):
         self.docks.addDockWidget(
             QtAds.DockWidgetArea.BottomDockWidgetArea, self.properties_dock, left
         )
+        self.results_panel = ResultsPanel(self.view.plotter)
+        self.results_panel.back_to_model.connect(self.show_model)
+        self.results_dock = self._dock("results", self.results_panel)
+        self.docks.addDockWidget(
+            QtAds.DockWidgetArea.RightDockWidgetArea, self.results_dock, central
+        )
+        self.results_dock.toggleView(False)
+        self.showing_results = False
+        self.load_panel.finished.connect(self.open_results)
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
         self.log_dock = self._dock("log", self.log)
@@ -234,7 +246,7 @@ class MainWindow(QMainWindow):
         self.preferences_action.triggered.connect(self.edit_preferences)
         self.edit_menu.addAction(self.preferences_action)
         self.view_menu = bar.addMenu("")
-        for dock in (self.project_dock, self.properties_dock, self.log_dock):
+        for dock in (self.project_dock, self.properties_dock, self.results_dock, self.log_dock):
             self.view_menu.addAction(dock.toggleViewAction())
         self.help_menu = bar.addMenu("")
         self.about_action = QAction(self)
@@ -248,6 +260,7 @@ class MainWindow(QMainWindow):
         self.project_dock.setWindowTitle(self.tr("Project"))
         self.properties_dock.setWindowTitle(self.tr("Load case"))
         self.log_dock.setWindowTitle(self.tr("Log"))
+        self.results_dock.setWindowTitle(self.tr("Results"))
         self.file_menu.setTitle(self.tr("&File"))
         self.open_action.setText(self.tr("Open 3MF…"))
         self.quit_action.setText(self.tr("Quit"))
@@ -270,6 +283,7 @@ class MainWindow(QMainWindow):
         apply_theme(app, preferences.theme)
         self.view.set_theme(preferences.theme)
         self.load_panel.set_preferences(preferences)
+        self.results_panel.set_preferences(preferences)
         install_language(preferences.language_code())
         if save:
             save_preferences(preferences, self.settings)
@@ -332,8 +346,32 @@ class MainWindow(QMainWindow):
         self.load_panel.set_object(self.model.path, obj.id)
         self._refresh_marks()
 
+    def open_results(self, folder: str) -> None:
+        """Show the results of a finished analysis."""
+        self.results_panel.load(folder)
+        self.showing_results = True
+        self.results_dock.toggleView(True)
+        self.results_dock.raise_()
+        self.message(self.tr("Results in {0}").format(folder))
+
+    def show_model(self) -> None:
+        """Back from the results to the part and its load case."""
+        self.showing_results = False
+        self.view.plotter.remove_actor("results")
+        self.view.plotter.remove_actor("critical")
+        clear_scalar_bars(self.view.plotter)
+        obj = self.current_object()
+        if obj is not None:
+            mesh = obj.mesh()
+            self.view.show_surface(mesh.vertices, mesh.faces)
+            self._refresh_marks()
+
     def pick_triangle(self, triangle: int, add: bool = False) -> None:
-        """Select the face around ``triangle``; with ``add``, add or remove it."""
+        """Select the face around ``triangle``; with ``add``, add or remove it. While the
+        results are shown, a click probes the element instead."""
+        if self.showing_results:
+            self.results_panel.probe_picked(self.view.picked_dataset, triangle)
+            return
         if self.surface is None:
             return
         if add:

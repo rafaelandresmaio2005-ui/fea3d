@@ -152,6 +152,16 @@ A versão de referência da especificação é a online, editável: https://clau
   - os resultados ficam em `<projeto> FEA3D/<data-hora>/`, ao lado do 3MF.
   - **Falta o Rafael correr no Mac e dizer o que vê.**
 
+- **Resultados (pedido 19):** quando o cálculo acaba, abre o painel "Resultados", que mostra:
+  - um resumo: SF em intervalo, deslocamento máximo, von Mises máximo e avisos;
+  - mapas de SF (Tsai-Wu, vermelho = baixo), deslocamento, von Mises, σ33, τ13 e τ23, sobre a forma deformada se se quiser (com fator de escala);
+  - um corte por X, Y ou Z, com a posição ajustável;
+  - um limiar: só os elementos abaixo de um SF, ou acima de uma tensão;
+  - sondas: um clique num elemento mostra os seus valores;
+  - a lista de pontos críticos, que um clique marca na peça;
+  - um botão para voltar ao caso de carga.
+  - **Falta o Rafael correr no Mac e dizer o que vê.**
+
 ## Instalar o ambiente
 
 Requer um Mac com Apple Silicon, macOS 15 ou mais recente e Homebrew.

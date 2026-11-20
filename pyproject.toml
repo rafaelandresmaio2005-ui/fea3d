@@ -92,6 +92,8 @@ select = [
 # SIM300 takes engineering names in capitals (E1, G12) for constants and asks for
 # "approx(3200) == E1", which reads worse.
 "tests/**" = ["SIM300"]
+# Greek letters (σ33, τ13) and × are meant in interface texts.
+"src/fea3d/ui/**" = ["RUF001"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["fea3d"]
