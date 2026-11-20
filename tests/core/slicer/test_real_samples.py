@@ -251,3 +251,37 @@ def test_real_part_gets_a_valid_tetrahedral_mesh():
     # The regions of the elements add up close to those of the layers.
     for region, volume in tetmesh.region_volumes().items():
         assert volume == pytest.approx(segmentation.volumes()[region], rel=0.25), region
+
+
+@pytest.mark.skipif(not TRAVEL_CASE.exists(), reason="no travel_case in amostras/")
+def test_real_part_is_solved_from_end_to_end():
+    """Pedido 13 on a real part: regions, mesh, materials, faces, solve."""
+    from fea3d.core.homogenization.patterns import pattern_for_slicer
+    from fea3d.core.homogenization.tables import build_table
+    from fea3d.core.materials.elasticity import stiffness_matrix
+    from fea3d.core.materials.library import load_library
+    from fea3d.core.solver.model import element_stiffness, facets_for_faces, skfem_mesh
+    from fea3d.core.solver.static import Boundary, solve_static
+
+    model = read_3mf(TRAVEL_CASE)
+    obj = model.object("Q-tip Case (1).stl")
+    mesh = obj.mesh()
+    values = model.settings_for(obj)
+    segmentation = segment(mesh, RegionSettings.from_slicer(values))
+    tetmesh, _ = build_tetmesh(mesh, segmentation, edge_length=3.0)
+    bead = stiffness_matrix(load_library()["abs"].elasticity)
+    pattern, _ = pattern_for_slicer(values["sparse_infill_pattern"])
+    table = build_table(pattern, bead, [0.05, 0.1])
+    stiffness = element_stiffness(tetmesh, bead, table(0.05))
+    sk = skfem_mesh(tetmesh)
+    normals, centres = mesh.face_normals, mesh.triangles_center
+    bottom = np.flatnonzero((normals[:, 2] < -0.99) & (centres[:, 2] < 1e-3))
+    top = np.flatnonzero((normals[:, 2] > 0.99) & (centres[:, 2] > mesh.bounds[1, 2] - 1e-3))
+    conditions = [
+        Boundary("fixed", facets_for_faces(sk, mesh, bottom)),
+        Boundary("force", facets_for_faces(sk, mesh, top), np.array([0, 0, -20.0])),
+    ]
+    result = solve_static(sk, stiffness, conditions)
+    assert result.notes == ()
+    assert result.equilibrium_error < 1e-8
+    assert 0 < result.max_displacement < 0.1

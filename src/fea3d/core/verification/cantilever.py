@@ -153,6 +153,34 @@ def fe_tip_deflection(case: CantileverCase, divisions: int, order: int = 2) -> C
     )
 
 
+def static_solver_tip_deflection(case: CantileverCase, divisions: int, order: int = 2) -> float:
+    """The same beam solved by the general static solver (pedido 13), with one stiffness
+    per element, a fixed support and a force spread over the free end."""
+    from fea3d.core.solver.static import Boundary, solve_static
+
+    mesh = _mesh(case, divisions)
+    facets = mesh.boundary_facets()
+    x = mesh.p[0, mesh.facets[:, facets]].mean(axis=0)
+    tol = 1e-6 * case.length
+    clamped, end = facets[x < tol], facets[x > case.length - tol]
+    stiffness = np.broadcast_to(stiffness_matrix(case.elasticity), (mesh.nelements, 6, 6))
+    result = solve_static(
+        mesh,
+        stiffness,
+        [Boundary("fixed", clamped), Boundary("force", end, np.array([0, 0, -case.tip_force]))],
+        order,
+    )
+    element = ElementVector(_ELEMENTS[order]())
+    end_basis = FacetBasis(mesh, element, facets=end)
+
+    @Functional
+    def vertical_displacement(w):
+        return w.u[2]
+
+    uz = vertical_displacement.assemble(end_basis, u=end_basis.interpolate(result.displacement))
+    return -uz / case.area
+
+
 def convergence_study(
     case: CantileverCase, divisions: tuple[int, ...] = (1, 2, 3, 4), order: int = 2
 ) -> list[ConvergencePoint]:
@@ -171,12 +199,16 @@ def main() -> None:
     size = f"{case.length:g} x {case.width:g} x {case.height:g} mm"
     print(f"Cantilever {size}, P = {case.tip_force:g} N")
     print(f"Analytical (Timoshenko) tip deflection: {exact:.5f} mm\n")
-    print(f"{'order':>5} {'div.':>5} {'dofs':>8} {'deflection mm':>14} {'error %':>9}")
+    header = f"{'order':>5} {'div.':>5} {'dofs':>8} {'deflection mm':>14} {'error %':>9}"
+    print(header + f" {'solver 13 mm':>13} {'difference':>11}")
     for order, divisions in ((1, (1, 2, 4, 8)), (2, (1, 2, 3, 4))):
         for p in convergence_study(case, divisions, order):
+            general = static_solver_tip_deflection(case, p.divisions, order)
+            difference = abs(general - p.tip_deflection) / p.tip_deflection
             print(
                 f"{p.order:>5} {p.divisions:>5} {p.dofs:>8} "
-                f"{p.tip_deflection:>14.5f} {100 * p.relative_error:>9.3f}"
+                f"{p.tip_deflection:>14.5f} {100 * p.relative_error:>9.3f} "
+                f"{general:>13.5f} {difference:>11.1e}"
             )
 
 

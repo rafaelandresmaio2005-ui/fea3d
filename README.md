@@ -95,6 +95,21 @@ A versão de referência da especificação é a online, editável: https://clau
     - O rectilinear é fraco em Z e ao corte entre camadas.
     - No triangles, Ex e Ey diferem até ~7 % por causa da escada de voxels das linhas a 60°.
 
+- **Solver estático (pedido 13):**
+  - `fea3d.core.solver.static` resolve a peça com tetraedros quadráticos (P2), com uma matriz de rigidez 6×6 por elemento, já rodada para os eixos do cordão. A montagem é feita de uma vez com o numpy: 55 mil elementos em cerca de 2 s.
+  - **Cargas:** força total, repartida pela área, ou pressão normal.
+  - **Apoios:** encastrado, ou deslizante (só a componente normal presa em cada nó, o que também serve para faces curvas e inclinadas).
+  - Antes de resolver, verifica se os apoios deixam a peça livre de se mover, e diz quais os movimentos livres.
+  - Resolve com o pyamg (gradiente conjugado com os 6 movimentos de corpo rígido); os sistemas pequenos resolvem-se diretamente.
+  - `fea3d.core.solver.model` dá a cada elemento o seu material:
+    - paredes: o cordão;
+    - sólido cruzado: a média do cordão a 0° e 90°;
+    - enchimento: a tabela do pedido 12.
+  - Liga também as faces escolhidas na superfície da peça às faces da malha, e converte os casos de carga do projeto.
+  - **Critério:** a viga do pedido 03 dá o mesmo resultado neste solver, com diferenças de 10⁻¹³ a 10⁻¹⁰ em P1 e P2. Ver `python -m fea3d.core.verification.cantilever`.
+  - Peça real (Q-tip Case, ABS, crosshatch a 5 %, base encastrada e 20 N no rebordo): 167 mil incógnitas em 12 s, com equilíbrio a 10⁻¹⁴.
+  - Por agora, cada elemento usa o material da sua região maioritária. As frações de região ainda não entram.
+
 ## Instalar o ambiente
 
 Requer um Mac com Apple Silicon, macOS 15 ou mais recente e Homebrew.
