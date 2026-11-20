@@ -118,6 +118,18 @@ A versão de referência da especificação é a online, editável: https://clau
   - O SF dá-se como intervalo: ±30 % para materiais não calibrados, ±10 % para os calibrados.
   - Os pontos críticos são os SF mais baixos, afastados entre si, com a componente que governa a falha.
 
+- **Verificação numérica (pedido 15):** `python -m fea3d.core.verification` compara com soluções analíticas:
+
+  | Caso | Erro |
+  | --- | --- |
+  | Viga ortotrópica (Timoshenko) | 0,85 %, o efeito do encastramento 3D |
+  | Placa com furo (Heywood) | 1,6 % |
+  | Cilindro grosso (Lamé), tensão | 0,3 % |
+  | Cilindro grosso (Lamé), deslocamento | 0,16 % |
+
+  - As malhas da verificação são feitas com o gmsh, que é usado só aqui.
+  - `fea3d.core.verification.calculix` exporta o modelo para o CalculiX (`.inp`, C3D10, material ANISO, apoios, as mesmas forças nodais) e compara os deslocamentos quando o `ccx` está no PATH ou em `FEA3D_CCX`. O Homebrew não tem o CalculiX.
+
 ## Instalar o ambiente
 
 Requer um Mac com Apple Silicon, macOS 15 ou mais recente e Homebrew.

@@ -176,8 +176,10 @@ def _facet_points(mesh: MeshTet, facets: np.ndarray, order: int) -> np.ndarray:
     return np.hstack([vertices, mesh.nvertices + mesh.f2e[:, facets].T])
 
 
-def constraint_basis(basis: Basis, boundaries: Sequence[Boundary], order: int):
-    """T (N x free): all dofs = T @ free dofs. Columns are the free directions of nodes."""
+def point_constraints(
+    basis: Basis, boundaries: Sequence[Boundary], order: int
+) -> tuple[np.ndarray, dict[int, np.ndarray]]:
+    """Fixed points, and the unit normals held at each sliding point (k, 3)."""
     mesh = basis.mesh
     n_points = basis.N // 3
     fixed = np.zeros(n_points, dtype=bool)
@@ -195,14 +197,26 @@ def constraint_basis(basis: Basis, boundaries: Sequence[Boundary], order: int):
                 length = np.linalg.norm(summed[p])
                 if length > 0:
                     normals.setdefault(int(p), []).append(summed[p] / length)
-    rows, cols, values = [], [], []
-    column = 0
-    for p in range(n_points):
+    held = {}
+    for p, stack in normals.items():
         if fixed[p]:
             continue
-        if p in normals:
-            _, s, vt = np.linalg.svd(np.array(normals[p]))
-            free = vt[int((s > 1e-6).sum()) :]  # orthonormal complement of the normals
+        _, s, vt = np.linalg.svd(np.array(stack))
+        held[p] = vt[: int((s > 1e-6).sum())]  # orthonormal held directions
+    return fixed, held
+
+
+def constraint_basis(basis: Basis, boundaries: Sequence[Boundary], order: int):
+    """T (N x free): all dofs = T @ free dofs. Columns are the free directions of nodes."""
+    fixed, held = point_constraints(basis, boundaries, order)
+    rows, cols, values = [], [], []
+    column = 0
+    for p in range(basis.N // 3):
+        if fixed[p]:
+            continue
+        if p in held:
+            _, _, vt = np.linalg.svd(np.vstack([held[p], np.zeros((3 - len(held[p]), 3))]))
+            free = vt[len(held[p]) :]  # orthonormal complement of the held directions
         else:
             free = np.eye(3)
         for direction in free:
