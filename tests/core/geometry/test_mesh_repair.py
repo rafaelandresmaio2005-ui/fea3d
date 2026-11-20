@@ -238,13 +238,14 @@ def test_ftetwild_crash_does_not_take_the_app_down(monkeypatch):
     real_run = subprocess.run
 
     def crashing_run(args, **kwargs):
-        crash = "import os, signal; os.kill(os.getpid(), signal.SIGSEGV)"
+        # SIGKILL: a crash for the caller, without a macOS crash report each test run.
+        crash = "import os, signal; os.kill(os.getpid(), signal.SIGKILL)"
         return real_run([sys.executable, "-c", crash], **kwargs)
 
     monkeypatch.setattr(tetwild_worker.subprocess, "run", crashing_run)
     result = repair_mesh(self_crossing())
     assert result.steps == ()
-    assert "the surface could not be rebuilt: fTetWild crashed (signal 11)" in result.warnings
+    assert "the surface could not be rebuilt: fTetWild crashed (signal 9)" in result.warnings
 
 
 def test_tet_boundary_points_outwards():
