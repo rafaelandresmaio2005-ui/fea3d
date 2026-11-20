@@ -4,6 +4,10 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>Tutorial</source>
+        <translation>Tutorial</translation>
+    </message>
+    <message>
         <source>Orientations compared in {0}</source>
         <translation>Orientações comparadas em {0}</translation>
     </message>
@@ -420,6 +424,129 @@ Deslocamento {3}
     <message>
         <source>failed</source>
         <translation>falhou</translation>
+    </message>
+</context>
+<context>
+    <name>Tutorial</name>
+    <message>
+        <source>Welcome to FEA3D</source>
+        <translation>Bem-vindo ao FEA3D</translation>
+    </message>
+    <message>
+        <source>This tour shows how to analyse a printed part, one step at a time. It moves on by itself when you do each step.&lt;br&gt;&lt;br&gt;Press &lt;b&gt;Next&lt;/b&gt; to start.</source>
+        <translation>Este tutorial mostra, passo a passo, como analisar uma peça impressa. Avança sozinho quando faz cada passo.&lt;br&gt;&lt;br&gt;Carregue em &lt;b&gt;Seguinte&lt;/b&gt; para começar.</translation>
+    </message>
+    <message>
+        <source>1. Open a project</source>
+        <translation>1. Abrir um projeto</translation>
+    </message>
+    <message>
+        <source>Open a 3MF project saved by Bambu Studio or Orca Slicer: &lt;b&gt;File › Open 3MF…&lt;/b&gt; (⌘O).</source>
+        <translation>Abra um projeto 3MF gravado pelo Bambu Studio ou pelo Orca Slicer: &lt;b&gt;Ficheiro › Abrir 3MF…&lt;/b&gt; (⌘O).</translation>
+    </message>
+    <message>
+        <source>2. Choose the part</source>
+        <translation>2. Escolher a peça</translation>
+    </message>
+    <message>
+        <source>Click the part to analyse in the &lt;b&gt;Project&lt;/b&gt; list.</source>
+        <translation>Clique na peça a analisar na lista &lt;b&gt;Projeto&lt;/b&gt;.</translation>
+    </message>
+    <message>
+        <source>3. Look around</source>
+        <translation>3. Olhar à volta</translation>
+    </message>
+    <message>
+        <source>In the 3D view, &lt;b&gt;drag&lt;/b&gt; to turn the part and &lt;b&gt;scroll&lt;/b&gt; to zoom. Turn it a little.</source>
+        <translation>Na vista 3D, &lt;b&gt;arraste&lt;/b&gt; para rodar a peça e use o &lt;b&gt;scroll&lt;/b&gt; para aproximar. Rode-a um pouco.</translation>
+    </message>
+    <message>
+        <source>4. Pick where it is held</source>
+        <translation>4. Escolher onde a peça está presa</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Click a face&lt;/b&gt; of the part where it is fixed (for example the bottom). Shift+click adds more faces. Selected faces turn orange.</source>
+        <translation>&lt;b&gt;Clique numa face&lt;/b&gt; da peça onde ela está fixa (por exemplo o fundo). Shift+clique junta mais faces. As faces selecionadas ficam cor de laranja.</translation>
+    </message>
+    <message>
+        <source>5. Hold it there</source>
+        <translation>5. Prendê-la aí</translation>
+    </message>
+    <message>
+        <source>Press &lt;b&gt;Fixed support&lt;/b&gt;. Those faces will not move and turn blue. (&lt;i&gt;Sliding support&lt;/i&gt; only stops them moving through the surface.)</source>
+        <translation>Carregue em &lt;b&gt;Apoio encastrado&lt;/b&gt;. Essas faces não se mexem e ficam azuis. (O &lt;i&gt;apoio deslizante&lt;/i&gt; só as impede de atravessar a superfície.)</translation>
+    </message>
+    <message>
+        <source>6. Pick where the force acts</source>
+        <translation>6. Escolher onde atua a força</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Click the face&lt;/b&gt; (or faces, with Shift) that is pushed or pulled.</source>
+        <translation>&lt;b&gt;Clique na face&lt;/b&gt; (ou faces, com Shift) que é empurrada ou puxada.</translation>
+    </message>
+    <message>
+        <source>7. Apply the force</source>
+        <translation>7. Aplicar a força</translation>
+    </message>
+    <message>
+        <source>Type the force in x, y and z (for example &lt;b&gt;−20&lt;/b&gt; in z pushes down) and press &lt;b&gt;Force&lt;/b&gt;. Loaded faces turn red.</source>
+        <translation>Escreva a força em x, y e z (por exemplo &lt;b&gt;−20&lt;/b&gt; em z empurra para baixo) e carregue em &lt;b&gt;Força&lt;/b&gt;. As faces carregadas ficam vermelhas.</translation>
+    </message>
+    <message>
+        <source>8. Calculate</source>
+        <translation>8. Calcular</translation>
+    </message>
+    <message>
+        <source>Choose the material and the element size if you want, then press &lt;b&gt;Calculate&lt;/b&gt;.</source>
+        <translation>Escolha o material e o tamanho dos elementos se quiser, e carregue em &lt;b&gt;Calcular&lt;/b&gt;.</translation>
+    </message>
+    <message>
+        <source>9. Calculating…</source>
+        <translation>9. A calcular…</translation>
+    </message>
+    <message>
+        <source>The part is split into walls, top/bottom and infill, meshed and solved. It takes from seconds to a minute or two. You can cancel.</source>
+        <translation>A peça é dividida em paredes, topo/base e enchimento, depois é feita a malha e o cálculo. Leva de segundos a um ou dois minutos. Pode cancelar.</translation>
+    </message>
+    <message>
+        <source>10. Read the results</source>
+        <translation>10. Ler os resultados</translation>
+    </message>
+    <message>
+        <source>Red is weak. Try another &lt;b&gt;map&lt;/b&gt; (displacement, σ33 between layers…), a &lt;b&gt;cut&lt;/b&gt;, a &lt;b&gt;threshold&lt;/b&gt;, or click the part to read its values. The critical points are listed below.</source>
+        <translation>Vermelho é fraco. Experimente outro &lt;b&gt;mapa&lt;/b&gt; (deslocamento, σ33 entre camadas…), um &lt;b&gt;corte&lt;/b&gt;, um &lt;b&gt;limiar&lt;/b&gt;, ou clique na peça para ler os valores. Os pontos críticos estão na lista em baixo.</translation>
+    </message>
+    <message>
+        <source>11. Try other orientations</source>
+        <translation>11. Experimentar outras orientações</translation>
+    </message>
+    <message>
+        <source>Press &lt;b&gt;Back to the load case&lt;/b&gt; and then &lt;b&gt;Compare 6 orientations&lt;/b&gt;: the same analysis with each face of the part on the bed. It takes a few minutes.</source>
+        <translation>Carregue em &lt;b&gt;Voltar ao caso de carga&lt;/b&gt; e depois em &lt;b&gt;Comparar 6 orientações&lt;/b&gt;: a mesma análise com cada face da peça assente na mesa. Leva alguns minutos.</translation>
+    </message>
+    <message>
+        <source>That's it</source>
+        <translation>Já está</translation>
+    </message>
+    <message>
+        <source>Double-click an orientation in the table to see its maps. The tour is in &lt;b&gt;Help › Tutorial&lt;/b&gt; whenever you want it again.</source>
+        <translation>Faça duplo clique numa orientação da tabela para ver os mapas. O tutorial está em &lt;b&gt;Ajuda › Tutorial&lt;/b&gt; sempre que o quiser repetir.</translation>
+    </message>
+    <message>
+        <source>Step {0} of {1}</source>
+        <translation>Passo {0} de {1}</translation>
+    </message>
+    <message>
+        <source>Finish</source>
+        <translation>Terminar</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Seguinte</translation>
+    </message>
+    <message>
+        <source>Close tutorial</source>
+        <translation>Fechar o tutorial</translation>
     </message>
 </context>
 </TS>

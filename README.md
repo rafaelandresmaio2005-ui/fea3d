@@ -182,6 +182,11 @@ A versão de referência da especificação é a online, editável: https://clau
   - O teste `test_mvp1_from_the_3mf_to_six_results` vai do 3MF aos resultados das 6 orientações pelos processos de cálculo.
   - **O MVP1 está completo do lado do código; falta o Rafael experimentar a app no Mac (pedidos 17 a 20).**
 
+- **Tutorial (pedido do Rafael, 20 nov. 2026):**
+  - Um cartão na janela diz o que fazer, e um contorno laranja marca onde.
+  - Avança sozinho quando o passo é feito: abrir o 3MF, escolher a peça, rodar a vista, selecionar faces, apoio, força, calcular, ler os resultados e comparar orientações. "Seguinte" salta um passo.
+  - Aparece na primeira vez que a app abre, e depois em Ajuda › Tutorial.
+
 ## Instalar o ambiente
 
 Requer um Mac com Apple Silicon, macOS 15 ou mais recente e Homebrew.

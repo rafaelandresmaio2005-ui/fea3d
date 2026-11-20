@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import PySide6QtAds as QtAds
 import pyvista as pv
-from PySide6.QtCore import QByteArray, QEvent, QSettings, Qt, Signal
+from PySide6.QtCore import QByteArray, QEvent, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
@@ -45,6 +45,7 @@ from fea3d.ui.preferences import (
 )
 from fea3d.ui.results_panel import ResultsPanel, clear_scalar_bars
 from fea3d.ui.theme import VIEW_BACKGROUND, apply_theme
+from fea3d.ui.tutorial import SETTINGS_KEY, Tutorial
 
 #: Part, selected faces, supports, loads.
 MARK_COLOURS = ["#c8ccd2", "#ff8a00", "#3b82f6", "#e11d48"]
@@ -221,6 +222,8 @@ class MainWindow(QMainWindow):
         if isinstance(state, QByteArray) and not state.isEmpty():
             self.docks.restoreState(state)
         self.statusBar()
+        self.tutorial = Tutorial(self, self.settings)
+        self._tutorial_offered = False
         self.retranslate()
 
     def _dock(self, name: str, widget: QWidget) -> QtAds.CDockWidget:
@@ -251,6 +254,9 @@ class MainWindow(QMainWindow):
         for dock in (self.project_dock, self.properties_dock, self.results_dock, self.log_dock):
             self.view_menu.addAction(dock.toggleViewAction())
         self.help_menu = bar.addMenu("")
+        self.tutorial_action = QAction(self)
+        self.tutorial_action.triggered.connect(lambda: self.tutorial.start())
+        self.help_menu.addAction(self.tutorial_action)
         self.about_action = QAction(self)
         self.about_action.setMenuRole(QAction.MenuRole.AboutRole)
         self.about_action.triggered.connect(self._about)
@@ -271,8 +277,21 @@ class MainWindow(QMainWindow):
         self.view_menu.setTitle(self.tr("&View"))
         self.help_menu.setTitle(self.tr("&Help"))
         self.about_action.setText(self.tr("About FEA3D"))
+        self.tutorial_action.setText(self.tr("Tutorial"))
         if self.model is None:
             self.statusBar().showMessage(self.tr("Open a 3MF project to start."))
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if not self._tutorial_offered:
+            self._tutorial_offered = True
+            if not self.settings.value(SETTINGS_KEY, False, type=bool):
+                QTimer.singleShot(500, self.tutorial.start)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if self.tutorial.active:
+            self.tutorial.place()
 
     def changeEvent(self, event) -> None:
         if event.type() == QEvent.Type.LanguageChange:
