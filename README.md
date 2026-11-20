@@ -144,6 +144,14 @@ A versão de referência da especificação é a online, editável: https://clau
   - Os ícones Lucide ainda não estão incluídos.
   - **Falta o Rafael correr a app no Mac e dizer o que vê.**
 
+- **Cargas e apoios (pedido 18):** no painel "Caso de carga" da janela:
+  - um clique numa face da peça seleciona-a toda; Shift+clique junta ou tira faces;
+  - as faces selecionadas viram apoio encastrado ou deslizante, força (3 componentes) ou pressão, nas unidades das preferências; na peça, os apoios ficam a azul e as cargas a vermelho;
+  - escolhe-se o material e o tamanho dos elementos;
+  - "Calcular" lança o processo do pedido 16, com barra de progresso e "Cancelar";
+  - os resultados ficam em `<projeto> FEA3D/<data-hora>/`, ao lado do 3MF.
+  - **Falta o Rafael correr no Mac e dizer o que vê.**
+
 ## Instalar o ambiente
 
 Requer um Mac com Apple Silicon, macOS 15 ou mais recente e Homebrew.

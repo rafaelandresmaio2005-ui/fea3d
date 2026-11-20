@@ -20,7 +20,6 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFileDialog,
     QFormLayout,
-    QLabel,
     QMainWindow,
     QMessageBox,
     QPlainTextEdit,
@@ -30,8 +29,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 from pyvistaqt import QtInteractor
+from vtkmodules.vtkRenderingCore import vtkCellPicker
 
+from fea3d.core.geometry.surface import SurfaceMesh
 from fea3d.ui.i18n import install_language
+from fea3d.ui.load_panel import LoadCasePanel
 from fea3d.ui.preferences import (
     DECIMALS,
     LANGUAGES,
@@ -43,11 +45,19 @@ from fea3d.ui.preferences import (
 )
 from fea3d.ui.theme import VIEW_BACKGROUND, apply_theme
 
-PART_COLOR = "#c8ccd2"
+#: Part, selected faces, supports, loads.
+MARK_COLOURS = ["#c8ccd2", "#ff8a00", "#3b82f6", "#e11d48"]
+CLICK_TOLERANCE_PX = 4
+FACE_ANGLE_DEG = 20.0
 
 
 class View3D(QWidget):
-    """The 3D view of the part."""
+    """The 3D view of the part. A click (not a drag) on the part emits the triangle."""
+
+    #: (triangle, shift held)
+    triangle_clicked = Signal(int, bool)
+    #: A click on the background, without Shift.
+    background_clicked = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -57,6 +67,11 @@ class View3D(QWidget):
         self.plotter.add_axes()
         layout.addWidget(self.plotter.interactor)
         self.mesh: pv.PolyData | None = None
+        self.picker = vtkCellPicker()
+        self.picker.SetTolerance(0.0005)
+        self._press: tuple[int, int] | None = None
+        self.plotter.iren.add_observer("LeftButtonPressEvent", self._on_press)
+        self.plotter.iren.add_observer("LeftButtonReleaseEvent", self._on_release)
 
     def set_theme(self, theme: str) -> None:
         bottom, top = VIEW_BACKGROUND[theme]
@@ -65,9 +80,41 @@ class View3D(QWidget):
     def show_surface(self, vertices: np.ndarray, faces: np.ndarray) -> pv.PolyData:
         self.plotter.clear_actors()
         self.mesh = pv.PolyData.from_regular_faces(np.asarray(vertices), np.asarray(faces))
-        self.plotter.add_mesh(self.mesh, color=PART_COLOR, smooth_shading=False, name="part")
+        self.mesh.cell_data["marks"] = np.zeros(self.mesh.n_cells)
+        self.plotter.add_mesh(
+            self.mesh,
+            scalars="marks",
+            cmap=MARK_COLOURS,
+            clim=(0, len(MARK_COLOURS) - 1),
+            show_scalar_bar=False,
+            smooth_shading=False,
+            name="part",
+        )
         self.plotter.reset_camera()
         return self.mesh
+
+    def set_marks(self, marks: np.ndarray) -> None:
+        """Per triangle: 0 part, 1 selected, 2 support, 3 load."""
+        if self.mesh is not None:
+            self.mesh.cell_data["marks"][:] = marks
+            self.mesh.Modified()
+            self.plotter.render()
+
+    def _on_press(self, *_) -> None:
+        self._press = self.plotter.iren.get_event_position()
+
+    def _on_release(self, *_) -> None:
+        start, self._press = self._press, None
+        if start is None or self.mesh is None:
+            return
+        x, y = self.plotter.iren.get_event_position()
+        if abs(x - start[0]) > CLICK_TOLERANCE_PX or abs(y - start[1]) > CLICK_TOLERANCE_PX:
+            return  # a drag rotates the view
+        shift = bool(self.plotter.iren.interactor.GetShiftKey())
+        if self.picker.Pick(x, y, 0, self.plotter.renderer) and self.picker.GetCellId() >= 0:
+            self.triangle_clicked.emit(int(self.picker.GetCellId()), shift)
+        elif not shift:
+            self.background_clicked.emit()
 
 
 class PreferencesDialog(QDialog):
@@ -139,9 +186,14 @@ class MainWindow(QMainWindow):
         left = self.docks.addDockWidget(
             QtAds.DockWidgetArea.LeftDockWidgetArea, self.project_dock, central
         )
-        self.properties = QWidget()
-        QVBoxLayout(self.properties).addWidget(QLabel())
-        self.properties_dock = self._dock("properties", self.properties)
+        self.load_panel = LoadCasePanel()
+        self.load_panel.items_changed.connect(self._refresh_marks)
+        self.properties_dock = self._dock("properties", self.load_panel)
+        self.surface: SurfaceMesh | None = None
+        self.face_seeds: list[int] = []
+        self.face_regions: list[np.ndarray] = []
+        self.view.triangle_clicked.connect(self.pick_triangle)
+        self.view.background_clicked.connect(self.clear_selection)
         self.docks.addDockWidget(
             QtAds.DockWidgetArea.BottomDockWidgetArea, self.properties_dock, left
         )
@@ -194,7 +246,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(self.tr("FEA3D"))
         self.view_dock.setWindowTitle(self.tr("3D view"))
         self.project_dock.setWindowTitle(self.tr("Project"))
-        self.properties_dock.setWindowTitle(self.tr("Properties"))
+        self.properties_dock.setWindowTitle(self.tr("Load case"))
         self.log_dock.setWindowTitle(self.tr("Log"))
         self.file_menu.setTitle(self.tr("&File"))
         self.open_action.setText(self.tr("Open 3MF…"))
@@ -217,6 +269,7 @@ class MainWindow(QMainWindow):
         app = QApplication.instance()
         apply_theme(app, preferences.theme)
         self.view.set_theme(preferences.theme)
+        self.load_panel.set_preferences(preferences)
         install_language(preferences.language_code())
         if save:
             save_preferences(preferences, self.settings)
@@ -270,9 +323,48 @@ class MainWindow(QMainWindow):
 
     def _object_selected(self) -> None:
         obj = self.current_object()
-        if obj is not None:
-            mesh = obj.mesh()
-            self.view.show_surface(mesh.vertices, mesh.faces)
+        if obj is None:
+            return
+        mesh = obj.mesh()
+        self.surface = SurfaceMesh(mesh)
+        self.view.show_surface(mesh.vertices, mesh.faces)
+        self.face_seeds, self.face_regions = [], []
+        self.load_panel.set_object(self.model.path, obj.id)
+        self._refresh_marks()
+
+    def pick_triangle(self, triangle: int, add: bool = False) -> None:
+        """Select the face around ``triangle``; with ``add``, add or remove it."""
+        if self.surface is None:
+            return
+        if add:
+            for i, region in enumerate(self.face_regions):
+                if np.isin(triangle, region):
+                    del self.face_regions[i], self.face_seeds[i]
+                    self._selection_changed()
+                    return
+        else:
+            self.face_seeds, self.face_regions = [], []
+        self.face_seeds.append(triangle)
+        self.face_regions.append(self.surface.grow_face(triangle, FACE_ANGLE_DEG))
+        self._selection_changed()
+
+    def clear_selection(self) -> None:
+        self.face_seeds, self.face_regions = [], []
+        self._selection_changed()
+
+    def _selection_changed(self) -> None:
+        triangles = (
+            np.unique(np.concatenate(self.face_regions))
+            if self.face_regions
+            else np.zeros(0, dtype=np.int64)
+        )
+        area = self.surface.describe(triangles).area if triangles.size else 0.0
+        self.load_panel.set_selection(triangles, area)
+        self._refresh_marks()
+
+    def _refresh_marks(self) -> None:
+        if self.surface is not None:
+            self.view.set_marks(self.load_panel.marks(self.surface.n_triangles))
 
     def _about(self) -> None:
         QMessageBox.about(
