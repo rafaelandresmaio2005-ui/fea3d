@@ -1,6 +1,6 @@
 """Periodic homogenization of a voxel cell with finite elements.
 
-The cell is an n x n x n grid of unit cube voxels, each of one phase. A phase has a 6x6
+The cell is an nx x ny x nz grid of unit cube voxels, each of one phase. A phase has a 6x6
 stiffness (Voigt order and engineering shear as in :mod:`fea3d.core.materials.elasticity`)
 or None for void. For each of the six unit macro strains E, the displacement is
 u = E x + w with w periodic, and w solves the cell problem
@@ -82,28 +82,36 @@ class CellResult:
 def homogenize(phases: np.ndarray, stiffness: Sequence[np.ndarray | None]) -> CellResult:
     """Effective stiffness of a periodic voxel cell.
 
-    ``phases`` is an (n, n, n) integer array; ``stiffness[p]`` is the 6x6 stiffness of
+    ``phases`` is an (nx, ny, nz) integer array; ``stiffness[p]`` is the 6x6 stiffness of
     phase p, or None for void.
     """
     phases = np.asarray(phases)
-    if phases.ndim != 3 or len(set(phases.shape)) != 1:
-        raise ValueError(f"the cell must be n x n x n voxels, got shape {phases.shape}")
+    if phases.ndim != 3 or min(phases.shape) < 1:
+        raise ValueError(f"the cell must be a 3D grid of voxels, got shape {phases.shape}")
     if phases.min() < 0 or phases.max() >= len(stiffness):
         raise ValueError("every phase needs a stiffness (or None for void)")
-    n = phases.shape[0]
-    n_nodes = n**3
-    index = np.indices(phases.shape).reshape(3, -1).T
-    corners = (index[:, None, :] + _CORNERS[None]) % n  # periodic: n wraps to 0
-    nodes = corners[..., 0] + n * (corners[..., 1] + n * corners[..., 2])
+    shape = np.array(phases.shape)
+    n_voxels = int(shape.prod())
     flat = phases.ravel()
     fractions = tuple(float(np.mean(flat == p)) for p in range(len(stiffness)))
+    solid = np.flatnonzero(np.isin(flat, [p for p, C in enumerate(stiffness) if C is not None]))
+    if len(solid) == 0:
+        return CellResult(np.zeros((6, 6)), fractions, 0, (), 0)
+    # Nodes of the solid voxels only, renumbered 0..m-1: void costs no memory.
+    index = np.column_stack(np.unravel_index(solid, phases.shape, order="C"))
+    corners = (index[:, None, :] + _CORNERS[None]) % shape  # periodic: n wraps to 0
+    grid_nodes = np.ravel_multi_index(tuple(corners.reshape(-1, 3).T), phases.shape)
+    used, nodes = np.unique(grid_nodes, return_inverse=True)
+    nodes = nodes.reshape(-1, 8)
+    n_nodes = len(used)
+    solid_phase = flat[solid]
 
     rows, cols, values = [], [], []
     loads = np.zeros((3 * n_nodes, 6))
     direct = np.zeros((6, 6))  # sum of v C E over voxels: the part without w
     groups = []
     for phase, C in enumerate(stiffness):
-        members = np.flatnonzero(flat == phase)
+        members = np.flatnonzero(solid_phase == phase)
         if C is None or len(members) == 0:
             continue
         C = np.asarray(C, dtype=float)
@@ -115,20 +123,15 @@ def homogenize(phases: np.ndarray, stiffness: Sequence[np.ndarray | None]) -> Ce
         np.add.at(loads, dofs.ravel(), np.tile(-(B_BAR.T @ C), (len(members), 1)))
         direct += C * len(members)
         groups.append((C, dofs))
-    if not groups:
-        return CellResult(np.zeros((6, 6)), fractions, 0, (), 0)
     size = 3 * n_nodes
     K = sp.csr_matrix(
         (np.concatenate(values), (np.concatenate(rows), np.concatenate(cols))), shape=(size, size)
     )
-    active = np.flatnonzero(np.diff(K.indptr) > 0)
     # Hold one node of each connected group of voxels (its translation is free).
-    node_graph = K[::3, ::3]
-    _, labels = connected_components(node_graph, directed=False)
-    active_nodes = np.unique(active // 3)
-    held_nodes = np.unique(labels[active_nodes], return_index=True)[1]
-    held = (3 * active_nodes[held_nodes][:, None] + np.arange(3)).ravel()
-    free = np.setdiff1d(active, held)
+    _, labels = connected_components(K[::3, ::3], directed=False)
+    held_nodes = np.unique(labels, return_index=True)[1]
+    held = (3 * held_nodes[:, None] + np.arange(3)).ravel()
+    free = np.setdiff1d(np.arange(size), held)
     K_free = K[free][:, free]
     near_null = np.zeros((len(free), 3))
     near_null[np.arange(len(free)), free % 3] = 1
@@ -146,7 +149,7 @@ def homogenize(phases: np.ndarray, stiffness: Sequence[np.ndarray | None]) -> Ce
     stress = direct.copy()
     for C, dofs in groups:
         stress += C @ B_BAR @ w[dofs].sum(axis=0)
-    C_eff = stress / n**3
+    C_eff = stress / n_voxels
     return CellResult(
         (C_eff + C_eff.T) / 2, fractions, len(free), tuple(iterations), len(held_nodes) - 1
     )

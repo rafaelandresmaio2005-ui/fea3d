@@ -112,6 +112,15 @@ def test_bounds():
     ]
 
 
+@pytest.mark.parametrize("shape", [(10, 4, 6), (3, 9, 2)])
+def test_rectangular_cells(shape):
+    phases = np.zeros(shape, dtype=int)
+    phases[:, :, : shape[2] // 2] = 1
+    result = homogenize(phases, [SOFT, ORTHO])
+    expected = backus([SOFT, ORTHO], [1 - result.fractions[1], result.fractions[1]], 2)
+    np.testing.assert_allclose(result.stiffness, expected, rtol=1e-7, atol=1e-6)
+
+
 def test_cubic_inclusion_has_cubic_symmetry():
     phases = np.zeros((10, 10, 10), dtype=int)
     phases[3:7, 3:7, 3:7] = 1
@@ -138,7 +147,7 @@ def test_loose_voxels_do_not_matter():
 
 def test_void_cell_and_bad_input():
     assert not homogenize(np.zeros((4, 4, 4), dtype=int), [None, STIFF]).stiffness.any()
-    with pytest.raises(ValueError, match="n x n x n"):
-        homogenize(np.ones((4, 4, 5), dtype=int), [None, STIFF])
+    with pytest.raises(ValueError, match="3D grid"):
+        homogenize(np.ones((4, 4), dtype=int), [None, STIFF])
     with pytest.raises(ValueError, match="every phase"):
         homogenize(np.full((4, 4, 4), 2), [None, STIFF])

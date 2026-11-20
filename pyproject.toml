@@ -53,7 +53,7 @@ fea3d-mesh = "fea3d.core.geometry.mesh_repair:main"
 fea3d-materials = "fea3d.core.materials.library:main"
 fea3d-regions = "fea3d.core.slicer.compare:main"
 fea3d-tetmesh = "fea3d.core.geometry.tetmesh:main"
-fea3d-rve = "fea3d.core.homogenization.rve:main"
+fea3d-rve = "fea3d.core.homogenization.tables:main"
 
 [project.optional-dependencies]
 dev = ["pytest", "ruff"]

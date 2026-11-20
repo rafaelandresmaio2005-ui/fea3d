@@ -78,7 +78,22 @@ A versão de referência da especificação é a online, editável: https://clau
   - Padrão gyroid: a superfície do gyroid percorrida camada a camada com a largura da linha, até dar a densidade pedida.
   - Material sólido: o do cordão, com a média sobre todas as direções no plano da camada, porque o gyroid tem linhas em todas as direções.
   - A resolução escolhe-se sozinha (de 32 a 96 voxels), para haver cerca de 4 voxels na espessura da linha.
-  - `fea3d-rve --material pla --pattern gyroid --densities 10,20,30,40,50` mostra a tabela. Em PLA: Ex/Es = 0,020 a 10 %, 0,078 a 30 % e 0,19 a 50 % (ajuste Ex/Es ≈ 0,46·ρ^1,39). Tudo dentro dos limites de Voigt e Reuss.
+  - (Pedido 12 substituiu este comando; ver abaixo.) Em PLA: Ex/Es = 0,020 a 10 %, 0,078 a 30 % e 0,19 a 50 % (ajuste Ex/Es ≈ 0,46·ρ^1,39). Tudo dentro dos limites de Voigt e Reuss.
+
+- **Tabelas de enchimento (pedido 12):**
+  - Os cinco padrões são **gyroid**, **grid**, **triangles**, **cubic** e **rectilinear**. Os nomes do Bambu Studio e do Orca correspondem-lhes. Alguns são aproximados, com aviso: o **crosshatch** do ficheiro de amostra conta como rectilinear, e o adaptive cubic como cubic. Padrões sem RVE (lightning, honeycomb…) ficam para a alternativa Gibson-Ashby.
+  - Em cada família de linhas, a rigidez do cordão é rodada para a direção dessa linha. No gyroid, que muda de direção a toda a hora, usa-se a média no plano.
+  - As tabelas cobrem 5 a 80 % de densidade.
+  - A interpolação é log-euclidiana: PCHIP sobre o logaritmo da matriz, em função de log(densidade). Passa exatamente pelos pontos calculados (erro de 10⁻¹⁴), mantém as matrizes definidas positivas e segue leis de potência.
+  - Fora da tabela, a interpolação extrapola e avisa.
+  - Cada resultado fica em cache em `~/Library/Caches/FEA3D` (ou na pasta de `FEA3D_CACHE`), por padrão, densidade, resolução e material.
+  - `fea3d-rve --material pla --pattern all` faz ou lê as tabelas. Da primeira vez demora cerca de 10 min; com a cache, menos de 1 s.
+  - Resultados em PLA:
+    - Todos os pontos ficam dentro dos limites de Voigt e Reuss.
+    - Ao tirar um ponto e recalculá-lo pelos vizinhos, o erro é de 0,2–2,6 % em média.
+    - O grid quase não resiste ao corte no plano.
+    - O rectilinear é fraco em Z e ao corte entre camadas.
+    - No triangles, Ex e Ey diferem até ~7 % por causa da escada de voxels das linhas a 60°.
 
 ## Instalar o ambiente
 
