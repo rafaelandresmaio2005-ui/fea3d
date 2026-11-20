@@ -131,3 +131,14 @@ def test_open_a_project(window, make_bambu_3mf):  # noqa: F811
     assert window.current_object().name == "bracket.stl"
     assert window.view.mesh is not None
     assert "Opened bracket.3mf" in window.log.toPlainText()
+
+
+def test_texts_without_a_translation_keep_their_source(app):
+    """Qt's own texts (the macOS application menu, dialog buttons) must not go blank."""
+    install_language("pt")
+    try:
+        assert QCoreApplication.translate("QPlatformTheme", "OK") == "OK"
+        assert QCoreApplication.translate("QMenuBar", "Hide %1") == "Hide %1"
+        assert QCoreApplication.translate("MainWindow", "Quit") == "Sair"
+    finally:
+        install_language("en")

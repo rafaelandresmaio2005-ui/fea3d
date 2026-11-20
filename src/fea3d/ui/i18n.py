@@ -35,7 +35,10 @@ class TsTranslator(QTranslator):
         self.table = table
 
     def translate(self, context, source, disambiguation=None, n=-1):
-        return self.table.get((context, source), "")
+        # None (a null QString) means "not translated here": Qt then keeps the source or
+        # asks the next translator. An empty string would blank Qt's own texts (the macOS
+        # application menu, dialog buttons).
+        return self.table.get((context, source))
 
     def isEmpty(self) -> bool:
         return not self.table
