@@ -110,6 +110,14 @@ A versão de referência da especificação é a online, editável: https://clau
   - Peça real (Q-tip Case, ABS, crosshatch a 5 %, base encastrada e 20 N no rebordo): 167 mil incógnitas em 12 s, com equilíbrio a 10⁻¹⁴.
   - Por agora, cada elemento usa o material da sua região maioritária. As frações de região ainda não entram.
 
+- **Tsai-Wu e coeficiente de segurança (pedido 14):**
+  - `fea3d.core.failure.tsai_wu` calcula o SF exato, `2/(b+√(b²+4a))`, com as tensões nos eixos do cordão: σ33, τ13 e τ23 dizem o risco de delaminação.
+  - A fórmula da especificação, `2a/(−b+√(b²+4a))`, dá 1/SF. **A corrigir no documento online.**
+  - Nas paredes e no sólido usam-se as resistências do cordão; as de Z (Zt, R, S) vão vezes o fator de ligação entre camadas. Os elementos cruzados ficam com o pior das duas camadas.
+  - No enchimento, as resistências do cordão vão vezes a razão de rigidez enchimento/cordão em cada direção (primeira aproximação, até haver provetes de enchimento).
+  - O SF dá-se como intervalo: ±30 % para materiais não calibrados, ±10 % para os calibrados.
+  - Os pontos críticos são os SF mais baixos, afastados entre si, com a componente que governa a falha.
+
 ## Instalar o ambiente
 
 Requer um Mac com Apple Silicon, macOS 15 ou mais recente e Homebrew.
