@@ -106,13 +106,13 @@ class LoadCasePanel(QWidget):
             force_row.addWidget(spin)
         self.force_button = QPushButton()
         self.force_button.clicked.connect(lambda: self.add_item("force"))
-        grid.addLayout(force_row, 1, 0)
-        grid.addWidget(self.force_button, 1, 1)
+        grid.addLayout(force_row, 1, 0, 1, 2)
+        grid.addWidget(self.force_button, 2, 0, 1, 2)
         self.pressure = self._spin(-1e6, 1e6)
         self.pressure_button = QPushButton()
         self.pressure_button.clicked.connect(lambda: self.add_item("pressure"))
-        grid.addWidget(self.pressure, 2, 0)
-        grid.addWidget(self.pressure_button, 2, 1)
+        grid.addWidget(self.pressure, 3, 0)
+        grid.addWidget(self.pressure_button, 3, 1)
         layout.addWidget(self.add_box)
 
         self.list = QListWidget()
@@ -157,6 +157,7 @@ class LoadCasePanel(QWidget):
     def _spin(low: float, high: float) -> QDoubleSpinBox:
         spin = QDoubleSpinBox()
         spin.setRange(low, high)
+        spin.setMinimumWidth(60)  # the range would make it as wide as 10 digits
         spin.setDecimals(3)
         return spin
 

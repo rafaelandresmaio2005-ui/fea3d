@@ -113,7 +113,7 @@ def test_theme_is_applied(window, app):
     window.apply_preferences(Preferences(theme="light"))
     assert app.property("fea3d_theme") == "light"
     window.apply_preferences(Preferences(theme="dark"))
-    assert app.palette().window().color().name() == "#1e2125"
+    assert app.palette().window().color().name() == "#2d2d31"
 
 
 def test_layout_is_kept(app, settings):

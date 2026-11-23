@@ -1,41 +1,309 @@
-"""The app's own dark (default) and light themes: Fusion style, a palette and a little
-style sheet, including the dock tabs of QtAds. Inter is used when it is installed."""
+"""The app's dark (default) and light themes, in the style of the slicers (Orca Slicer,
+Bambu Studio): white or charcoal panels, teal accent, orange for what is selected, a dark
+bar of tabs on top and a rounded teal button to calculate.
+
+Only the look is borrowed (colours, sizes, layout); the style sheet below is our own.
+Fusion style, a palette and a style sheet, including the dock panels of QtAds. Inter is
+used when it is installed.
+"""
 
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QPalette
 from PySide6.QtWidgets import QApplication
 
-DARK = {
-    "window": "#1e2125",
-    "base": "#16181b",
-    "alternate": "#23272c",
-    "text": "#e6e8eb",
-    "muted": "#9aa1aa",
-    "button": "#2a2e34",
-    "highlight": "#3b82f6",
-    "border": "#34393f",
-}
+from fea3d.ui.icons import icon_file
+
 LIGHT = {
-    "window": "#f3f4f6",
+    "window": "#ffffff",
     "base": "#ffffff",
-    "alternate": "#eef0f3",
-    "text": "#16181b",
-    "muted": "#5d6470",
-    "button": "#e5e7eb",
-    "highlight": "#2563eb",
-    "border": "#cfd3d9",
+    "alternate": "#f1f1f1",
+    "text": "#262e30",
+    "label": "#363636",
+    "muted": "#6b6a6a",
+    "disabled": "#acacac",
+    "disabled_bg": "#f0f0f1",
+    "button": "#dfdfdf",
+    "button_hover": "#d4d4d4",
+    "button_down": "#cecece",
+    "accent": "#009688",
+    "accent_hover": "#26a69a",
+    "accent_down": "#00796b",
+    "secondary": "#ff6f00",
+    "error": "#d01b1b",
+    "separator": "#eeeeee",
+    "border": "#dbdbdb",
+    "item_checked": "#bfe1de",
+    "focus_bg": "#e5f0ee",
+    "title_top": "#f8f8f8",
+    "title_bottom": "#f1f1f1",
+    "topbar": "#3b4446",
+    "topbar_text": "#ffffff",
+    "topbar_muted": "#b4bcbd",
+    "progress": "#dfdfdf",
+}
+DARK = {
+    "window": "#2d2d31",
+    "base": "#2d2d31",
+    "alternate": "#36363b",
+    "text": "#efeff0",
+    "label": "#b2b3b5",
+    "muted": "#909090",
+    "disabled": "#65656a",
+    "disabled_bg": "#333337",
+    "button": "#3e3e45",
+    "button_hover": "#4d4d54",
+    "button_down": "#54545b",
+    "accent": "#00675b",
+    "accent_hover": "#008172",
+    "accent_down": "#00574d",
+    "secondary": "#d15b00",
+    "error": "#bb2a3a",
+    "separator": "#4c4c55",
+    "border": "#4a4a51",
+    "item_checked": "#223c3c",
+    "focus_bg": "#283232",
+    "title_top": "#36363c",
+    "title_bottom": "#36363b",
+    "topbar": "#232326",
+    "topbar_text": "#ffffff",
+    "topbar_muted": "#a0a0a6",
+    "progress": "#3e3e45",
 }
 #: Background of the 3D view (bottom, top).
-VIEW_BACKGROUND = {"dark": ("#15171a", "#30343a"), "light": ("#d9dde3", "#f7f8fa")}
+VIEW_BACKGROUND = {"dark": ("#232327", "#3a3a40"), "light": ("#dfe2e2", "#f7f8f8")}
+#: The print plate under the part (RGB 0-1) and its grid lines.
+PLATE = {"dark": (0.204, 0.204, 0.226), "light": (0.260, 0.270, 0.270)}
+PLATE_GRID = (0.9, 0.9, 0.9)
 
 
 def colours(theme: str) -> dict[str, str]:
     return DARK if theme == "dark" else LIGHT
 
 
+def scroll_bars(c: dict[str, str]) -> str:
+    """Thin rounded scroll bars, as in the slicers (also needed inside the docks)."""
+    return f"""
+    QScrollBar:vertical {{ background: transparent; width: 10px; margin: 0; }}
+    QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 0; }}
+    QScrollBar::handle {{ background: {c["button"]}; border-radius: 4px; margin: 2px; }}
+    QScrollBar::handle:hover {{ background: {c["button_down"]}; }}
+    QScrollBar::handle:vertical {{ min-height: 24px; }}
+    QScrollBar::handle:horizontal {{ min-width: 24px; }}
+    QScrollBar::add-line, QScrollBar::sub-line {{
+        background: transparent; border: none; width: 0; height: 0;
+    }}
+    QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
+
+    """
+
+
+def style_sheet(c: dict[str, str]) -> str:
+    arrow_down = icon_file("chevron_down", c["muted"])
+    arrow_up = icon_file("chevron_up", c["muted"])
+    check = icon_file("check", "#ffffff")
+    return (
+        scroll_bars(c)
+        + f"""
+    QMainWindow, QDialog {{ background: {c["window"]}; }}
+    QToolTip {{
+        background: {c["window"]}; color: {c["text"]}; border: 1px solid {c["border"]};
+        padding: 4px 6px;
+    }}
+    QLabel {{ color: {c["label"]}; }}
+    QLabel:disabled {{ color: {c["disabled"]}; }}
+
+    /* Top bar: dark, with the Prepare / Results tabs and the Calculate button */
+    QToolBar#topbar {{
+        background: {c["topbar"]}; border: none; padding: 5px 10px; spacing: 4px;
+    }}
+    QToolBar#topbar QLabel#brand {{
+        color: {c["topbar_text"]}; font-weight: 700; font-size: 15px; padding: 0 14px 0 4px;
+    }}
+    QToolBar#topbar QToolButton {{
+        color: {c["topbar_muted"]}; background: transparent; border: none;
+        border-radius: 4px; padding: 5px 7px;
+    }}
+    QToolBar#topbar QToolButton:hover {{ background: rgba(255, 255, 255, 0.10); }}
+    QToolBar#topbar QToolButton[tab="true"] {{
+        padding: 5px 18px; font-weight: 600; border-radius: 0;
+        border-bottom: 2px solid transparent;
+    }}
+    QToolBar#topbar QToolButton[tab="true"]:checked {{
+        color: {c["topbar_text"]}; border-bottom: 2px solid {LIGHT["accent"]};
+    }}
+    QToolBar#topbar QToolButton[tab="true"]:disabled {{ color: rgba(255, 255, 255, 0.28); }}
+    QToolBar#topbar QToolButton[tab="true"]:hover:!checked {{ color: {c["topbar_text"]}; }}
+
+    /* Buttons */
+    QPushButton {{
+        background: {c["button"]}; color: {c["text"]}; border: none; border-radius: 4px;
+        padding: 5px 14px; min-height: 18px;
+    }}
+    QPushButton:hover {{ background: {c["button_hover"]}; }}
+    QPushButton:pressed, QPushButton:checked {{ background: {c["button_down"]}; }}
+    QPushButton:disabled {{ background: {c["disabled_bg"]}; color: {c["disabled"]}; }}
+    QPushButton#primary {{
+        background: {c["accent"]}; color: #ffffff; border-radius: 12px;
+        padding: 0 18px; min-height: 26px; font-weight: 600;
+    }}
+    QPushButton#primary:hover {{ background: {c["accent_hover"]}; }}
+    QPushButton#primary:pressed {{ background: {c["accent_down"]}; }}
+    QPushButton#primary:disabled {{
+        background: rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.40);
+    }}
+    QWidget#tutorial QPushButton#primary:disabled {{
+        background: {c["disabled_bg"]}; color: {c["disabled"]};
+    }}
+
+    /* Inputs */
+    QLineEdit, QAbstractSpinBox, QComboBox {{
+        background: {c["base"]}; color: {c["text"]}; border: 1px solid {c["border"]};
+        border-radius: 3px; padding: 3px 6px; min-height: 18px;
+        selection-background-color: {c["accent"]};
+    }}
+    QLineEdit:hover, QAbstractSpinBox:hover, QComboBox:hover {{
+        border-color: {c["accent"]};
+    }}
+    QLineEdit:focus, QAbstractSpinBox:focus, QComboBox:focus {{
+        border-color: {c["accent"]}; background: {c["focus_bg"]};
+    }}
+    QLineEdit:disabled, QAbstractSpinBox:disabled, QComboBox:disabled {{
+        background: {c["disabled_bg"]}; color: {c["disabled"]};
+    }}
+    QComboBox {{ padding-right: 22px; }}
+    QComboBox::drop-down {{ border: none; width: 20px; }}
+    QComboBox::down-arrow {{ image: url({arrow_down}); width: 12px; height: 12px; }}
+    QComboBox QAbstractItemView {{
+        background: {c["base"]}; color: {c["text"]}; border: 1px solid {c["border"]};
+        selection-background-color: {c["item_checked"]}; selection-color: {c["text"]};
+        outline: none;
+    }}
+    QAbstractSpinBox {{ padding-right: 18px; }}
+    QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {{
+        border: none; width: 16px; background: transparent;
+    }}
+    QAbstractSpinBox::up-button {{ subcontrol-position: top right; }}
+    QAbstractSpinBox::down-button {{ subcontrol-position: bottom right; }}
+    QAbstractSpinBox::up-arrow {{ image: url({arrow_up}); width: 9px; height: 9px; }}
+    QAbstractSpinBox::down-arrow {{ image: url({arrow_down}); width: 9px; height: 9px; }}
+    QCheckBox, QRadioButton {{ color: {c["label"]}; spacing: 6px; }}
+    QCheckBox::indicator, QGroupBox::indicator {{
+        width: 14px; height: 14px; border: 1px solid {c["border"]}; border-radius: 3px;
+        background: {c["base"]};
+    }}
+    QCheckBox::indicator:hover, QGroupBox::indicator:hover {{ border-color: {c["accent"]}; }}
+    QCheckBox::indicator:checked, QGroupBox::indicator:checked {{
+        background: {c["accent"]}; border-color: {c["accent"]}; image: url({check});
+    }}
+
+    /* Sections of the side panels */
+    QGroupBox {{
+        border: none; border-top: 1px solid {c["separator"]}; margin-top: 24px;
+        padding-top: 8px; color: {c["text"]}; font-weight: 600;
+    }}
+    QGroupBox::title {{
+        subcontrol-origin: margin; subcontrol-position: top left; left: 0;
+        padding: 0 6px 0 0; color: {c["text"]};
+    }}
+    QGroupBox QLabel, QGroupBox QPushButton, QGroupBox QCheckBox {{ font-weight: normal; }}
+
+    /* Lists, trees, logs */
+    QListView, QTreeView, QTableView, QPlainTextEdit, QTextEdit {{
+        background: {c["base"]}; color: {c["text"]}; border: 1px solid {c["separator"]};
+        border-radius: 4px; outline: none;
+    }}
+    QListView::item, QTreeView::item {{ padding: 4px 2px; border-radius: 3px; }}
+    QListView::item:hover, QTreeView::item:hover, QTableView::item:hover {{
+        background: {c["alternate"]};
+    }}
+    QListView::item:selected, QTreeView::item:selected, QTableView::item:selected {{
+        background: {c["item_checked"]}; color: {c["text"]};
+    }}
+    QHeaderView::section {{
+        background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+            stop:0 {c["title_top"]}, stop:1 {c["title_bottom"]});
+        color: {c["text"]}; border: none; border-bottom: 1px solid {c["separator"]};
+        padding: 4px 6px; font-weight: 600;
+    }}
+    QProgressBar {{
+        background: {c["progress"]}; border: none; border-radius: 3px; max-height: 8px;
+        color: transparent;
+    }}
+    QProgressBar::chunk {{ background: {c["accent"]}; border-radius: 3px; }}
+    QSlider::groove:horizontal {{ height: 4px; background: {c["button"]}; border-radius: 2px; }}
+    QSlider::sub-page:horizontal {{ background: {c["accent"]}; border-radius: 2px; }}
+    QSlider::handle:horizontal {{
+        width: 14px; margin: -6px 0; border-radius: 7px; background: {c["window"]};
+        border: 2px solid {c["accent"]};
+    }}
+    /* Menus (outside macOS, where the menu bar is the system's) */
+    QMenuBar {{ background: {c["window"]}; color: {c["text"]}; }}
+    QMenuBar::item:selected {{ background: {c["alternate"]}; }}
+    QMenu {{
+        background: {c["base"]}; color: {c["text"]}; border: 1px solid {c["border"]};
+        padding: 4px;
+    }}
+    QMenu::item {{ padding: 5px 24px 5px 12px; border-radius: 3px; }}
+    QMenu::item:selected {{ background: {c["item_checked"]}; }}
+    QMenu::item:disabled {{ color: {c["disabled"]}; }}
+    QMenu::separator {{ height: 1px; background: {c["separator"]}; margin: 4px 8px; }}
+    QStatusBar {{
+        background: {c["window"]}; color: {c["muted"]}; border-top: 1px solid {c["separator"]};
+    }}
+    QStatusBar QLabel {{ color: {c["muted"]}; }}
+
+    /* Toolbar of the 3D view */
+    QFrame#viewbar {{
+        background: {c["window"]}; border: none; border-bottom: 1px solid {c["separator"]};
+    }}
+    QFrame#viewbar QToolButton {{
+        background: transparent; border: none; border-radius: 4px; padding: 4px;
+    }}
+    QFrame#viewbar QToolButton:hover {{ background: {c["alternate"]}; }}
+    QFrame#viewbar QToolButton:pressed {{ background: {c["item_checked"]}; }}
+    QFrame#viewbar QFrame#viewbar_separator {{
+        background: {c["separator"]}; border: none;
+    }}
+    QFrame#viewbar QLabel {{ color: {c["muted"]}; }}
+
+    """
+    )
+
+
+def dock_style_sheet(c: dict[str, str]) -> str:
+    """For the dock manager itself: QtAds gives it a style sheet of its own, which wins
+    over the application's, so these rules go after it."""
+    return (
+        scroll_bars(c)
+        + f"""
+    /* Dock panels (QtAds): title bars like the slicers' side panel sections */
+    ads--CDockContainerWidget, ads--CDockAreaWidget {{ background: {c["window"]}; }}
+    ads--CDockAreaTitleBar {{
+        background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+            stop:0 {c["title_top"]}, stop:1 {c["title_bottom"]});
+        border: none; border-bottom: 1px solid {c["separator"]}; min-height: 28px;
+    }}
+    ads--CDockWidgetTab {{
+        background: transparent; border-style: solid; border-width: 0 0 3px 0;
+        border-color: transparent; padding: 0 8px;
+    }}
+    ads--CDockWidgetTab QLabel {{ color: {c["muted"]}; font-weight: 600; }}
+    ads--CDockWidgetTab[activeTab="true"] {{
+        background: transparent; border-color: {c["accent"]};
+    }}
+    ads--CDockWidgetTab[activeTab="true"] QLabel {{ color: {c["text"]}; }}
+    ads--CDockAreaTitleBar QToolButton {{ background: transparent; border: none; }}
+    ads--CDockSplitter::handle {{ background: {c["separator"]}; }}
+    ads--CDockSplitter::handle:vertical {{ height: 1px; }}
+    ads--CDockSplitter::handle:horizontal {{ width: 1px; }}
+    """
+    )
+
+
 def apply_theme(app: QApplication, theme: str) -> None:
     c = colours(theme)
     app.setStyle("Fusion")
-    palette = QPalette()
+    # Light, mid, dark and shadow derived from these two (QtAds and Fusion draw with them).
+    palette = QPalette(QColor(c["button"]), QColor(c["window"]))
     roles = {
         QPalette.ColorRole.Window: c["window"],
         QPalette.ColorRole.WindowText: c["text"],
@@ -44,29 +312,25 @@ def apply_theme(app: QApplication, theme: str) -> None:
         QPalette.ColorRole.Text: c["text"],
         QPalette.ColorRole.Button: c["button"],
         QPalette.ColorRole.ButtonText: c["text"],
-        QPalette.ColorRole.Highlight: c["highlight"],
+        QPalette.ColorRole.Highlight: c["accent"],
         QPalette.ColorRole.HighlightedText: "#ffffff",
-        QPalette.ColorRole.ToolTipBase: c["alternate"],
+        QPalette.ColorRole.Link: c["accent"],
+        QPalette.ColorRole.ToolTipBase: c["window"],
         QPalette.ColorRole.ToolTipText: c["text"],
         QPalette.ColorRole.PlaceholderText: c["muted"],
     }
     for role, value in roles.items():
         palette.setColor(role, QColor(value))
-    palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text, QColor(c["muted"]))
+    for role in (
+        QPalette.ColorRole.Text,
+        QPalette.ColorRole.WindowText,
+        QPalette.ColorRole.ButtonText,
+    ):
+        palette.setColor(QPalette.ColorGroup.Disabled, role, QColor(c["disabled"]))
     app.setPalette(palette)
     if "Inter" in QFontDatabase.families():
         font = QFont("Inter")
         font.setPointSizeF(app.font().pointSizeF())
         app.setFont(font)
-    app.setStyleSheet(
-        f"""
-        QToolTip {{ border: 1px solid {c["border"]}; }}
-        ads--CDockAreaTitleBar, ads--CDockWidgetTab {{ background: {c["window"]}; }}
-        ads--CDockWidgetTab[activeTab="true"] {{
-            background: {c["alternate"]}; border-bottom: 2px solid {c["highlight"]};
-        }}
-        ads--CDockWidgetTab QLabel {{ color: {c["text"]}; }}
-        ads--CDockSplitter::handle {{ background: {c["border"]}; }}
-        """
-    )
+    app.setStyleSheet(style_sheet(c))
     app.setProperty("fea3d_theme", theme)

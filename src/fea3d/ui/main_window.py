@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import PySide6QtAds as QtAds
 import pyvista as pv
-from PySide6.QtCore import QByteArray, QEvent, QSettings, Qt, QTimer, Signal
+from PySide6.QtCore import QByteArray, QEvent, QSettings, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
@@ -20,9 +20,15 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFileDialog,
     QFormLayout,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
     QMainWindow,
     QMessageBox,
     QPlainTextEdit,
+    QScrollArea,
+    QToolBar,
+    QToolButton,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -33,6 +39,7 @@ from vtkmodules.vtkRenderingCore import vtkCellPicker
 
 from fea3d.core.geometry.surface import SurfaceMesh
 from fea3d.ui.i18n import install_language
+from fea3d.ui.icons import icon
 from fea3d.ui.load_panel import LoadCasePanel
 from fea3d.ui.preferences import (
     DECIMALS,
@@ -44,17 +51,28 @@ from fea3d.ui.preferences import (
     save_preferences,
 )
 from fea3d.ui.results_panel import ResultsPanel, clear_scalar_bars
-from fea3d.ui.theme import VIEW_BACKGROUND, apply_theme
+from fea3d.ui.theme import (
+    PLATE,
+    PLATE_GRID,
+    VIEW_BACKGROUND,
+    apply_theme,
+    colours,
+    dock_style_sheet,
+)
 from fea3d.ui.tutorial import SETTINGS_KEY, Tutorial
 
 #: Part, selected faces, supports, loads.
-MARK_COLOURS = ["#c8ccd2", "#ff8a00", "#3b82f6", "#e11d48"]
+MARK_COLOURS = ["#cfd3d4", "#ff6f00", "#2f80ed", "#d01b1b"]
 CLICK_TOLERANCE_PX = 4
 FACE_ANGLE_DEG = 20.0
+#: Axis colours of the plate (X, Y, Z), as in the slicers.
+AXIS_COLOURS = ("#e53935", "#43a047", "#1e88e5")
 
 
 class View3D(QWidget):
-    """The 3D view of the part. A click (not a drag) on the part emits the triangle."""
+    """The 3D view of the part, on a print plate with a grid and the X, Y, Z axes, like
+    the slicers draw it, under a strip of view buttons. A click (not a drag) on the part
+    emits the triangle; the plate cannot be picked."""
 
     #: (triangle, shift held)
     triangle_clicked = Signal(int, bool)
@@ -65,20 +83,100 @@ class View3D(QWidget):
         super().__init__(parent)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        self.bar = QFrame()
+        self.bar.setObjectName("viewbar")
+        bar = QHBoxLayout(self.bar)
+        bar.setContentsMargins(8, 3, 8, 3)
+        bar.setSpacing(2)
+        self.buttons: dict[str, QToolButton] = {}
+        actions = {
+            "iso": self.view_isometric,
+            "top": lambda: self._view("view_xy"),
+            "front": lambda: self._view("view_xz"),
+            "side": lambda: self._view("view_yz"),
+            "fit": self.fit,
+            "clear": self.background_clicked.emit,
+        }
+        for name, slot in actions.items():
+            if name == "fit":
+                bar.addWidget(self._separator())
+            button = QToolButton()
+            button.setAutoRaise(True)
+            button.clicked.connect(slot)
+            self.buttons[name] = button
+            bar.addWidget(button)
+        bar.addStretch()
+        self.hint = QLabel()
+        bar.addWidget(self.hint)
+        layout.addWidget(self.bar)
         self.plotter = QtInteractor(self)
         self.plotter.add_axes()
         layout.addWidget(self.plotter.interactor)
+        self.theme = "dark"
         self.mesh: pv.PolyData | None = None
         self.picked_dataset: pv.DataSet | None = None
         self.picker = vtkCellPicker()
         self.picker.SetTolerance(0.0005)
+        self.picker.PickFromListOff()
         self._press: tuple[int, int] | None = None
         self.plotter.iren.add_observer("LeftButtonPressEvent", self._on_press)
         self.plotter.iren.add_observer("LeftButtonReleaseEvent", self._on_release)
+        self.retranslate()
+
+    @staticmethod
+    def _separator() -> QFrame:
+        line = QFrame()
+        line.setObjectName("viewbar_separator")
+        line.setFixedSize(1, 18)
+        return line
+
+    def retranslate(self) -> None:
+        tips = {
+            "iso": self.tr("Isometric view"),
+            "top": self.tr("Top view"),
+            "front": self.tr("Front view"),
+            "side": self.tr("Side view"),
+            "fit": self.tr("Fit the part in the view"),
+            "clear": self.tr("Clear the selection"),
+        }
+        for name, tip in tips.items():
+            self.buttons[name].setToolTip(tip)
+        self.hint.setText(self.tr("Drag to turn · scroll to zoom · Shift+click adds faces"))
+
+    def changeEvent(self, event) -> None:
+        if event.type() == QEvent.Type.LanguageChange:
+            self.retranslate()
+        super().changeEvent(event)
 
     def set_theme(self, theme: str) -> None:
+        self.theme = theme
         bottom, top = VIEW_BACKGROUND[theme]
         self.plotter.set_background(bottom, top=top)
+        c = colours(theme)
+        for name, button in self.buttons.items():
+            button.setIcon(icon(name, c["text"], c["disabled"]))
+        if self.mesh is not None:
+            self.draw_plate()
+
+    # ----- camera -----
+
+    def fit(self) -> None:
+        """Zoom to the part (not the whole plate)."""
+        if self.mesh is not None:
+            self.plotter.reset_camera(bounds=self.mesh.bounds)
+        else:
+            self.plotter.reset_camera()
+        self.plotter.render()
+
+    def view_isometric(self) -> None:
+        self._view("view_isometric")
+
+    def _view(self, method: str) -> None:
+        getattr(self.plotter, method)(render=False)
+        self.fit()
+
+    # ----- the part and its plate -----
 
     def show_surface(self, vertices: np.ndarray, faces: np.ndarray) -> pv.PolyData:
         self.plotter.clear_actors()
@@ -93,8 +191,58 @@ class View3D(QWidget):
             smooth_shading=False,
             name="part",
         )
-        self.plotter.reset_camera()
+        self.draw_plate()
+        self.plotter.view_isometric(render=False)
+        self.fit()
         return self.mesh
+
+    def draw_plate(self) -> None:
+        """A square plate under the part, with a 10 mm grid and the axes at its corner."""
+        x0, x1, y0, y1, z0, _ = self.mesh.bounds
+        extent = max(x1 - x0, y1 - y0, 1.0)
+        step = 10.0 if extent < 150 else 20.0
+        size = step * np.ceil((1.6 * extent + 2 * step) / step)
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        cx, cy = step * round(cx / step), step * round(cy / step)
+        lift = 1e-3 * size
+        z = z0 - lift
+        self.plotter.add_mesh(
+            pv.Plane(center=(cx, cy, z - lift), direction=(0, 0, 1), i_size=size, j_size=size),
+            color=PLATE[self.theme],
+            name="plate",
+            pickable=False,
+            lighting=False,
+        )
+        half = size / 2
+        ticks = np.arange(-half, half + step / 2, step)
+        points, lines = [], []
+        for t in ticks:
+            points += [(cx + t, cy - half, z), (cx + t, cy + half, z)]
+            points += [(cx - half, cy + t, z), (cx + half, cy + t, z)]
+        for k in range(0, len(points), 2):
+            lines += [2, k, k + 1]
+        grid = pv.PolyData(np.array(points, dtype=float), lines=np.array(lines))
+        self.plotter.add_mesh(
+            grid,
+            color=PLATE_GRID,
+            opacity=0.35,
+            name="plate_grid",
+            pickable=False,
+            lighting=False,
+        )
+        origin = np.array([cx - half, cy - half, z + lift])
+        length = 0.15 * size
+        for axis, colour in enumerate(AXIS_COLOURS):
+            tip = origin.copy()
+            tip[axis] += length
+            self.plotter.add_mesh(
+                pv.Line(origin, tip),
+                color=colour,
+                line_width=3,
+                name=f"plate_axis_{'xyz'[axis]}",
+                pickable=False,
+                lighting=False,
+            )
 
     def set_marks(self, marks: np.ndarray) -> None:
         """Per triangle: 0 part, 1 selected, 2 support, 3 load."""
@@ -178,8 +326,11 @@ class MainWindow(QMainWindow):
         self.model = None  # the open 3MF (Model3MF)
         self.resize(1400, 900)
 
-        QtAds.CDockManager.setConfigFlag(QtAds.CDockManager.eConfigFlag.OpaqueSplitterResize, True)
+        flags = QtAds.CDockManager.eConfigFlag
+        QtAds.CDockManager.setConfigFlag(flags.OpaqueSplitterResize, True)
+        QtAds.CDockManager.setConfigFlag(flags.HideSingleCentralWidgetTitleBar, True)
         self.docks = QtAds.CDockManager(self)
+        self._ads_style = self.docks.styleSheet()
         self.view = View3D()
         self.view_dock = self._dock("view", self.view)
         central = self.docks.setCentralWidget(self.view_dock)
@@ -217,10 +368,12 @@ class MainWindow(QMainWindow):
         self.log_dock = self._dock("log", self.log)
         self.docks.addDockWidget(QtAds.DockWidgetArea.BottomDockWidgetArea, self.log_dock, central)
         self._build_menus()
+        self._build_topbar()
         self.apply_preferences(self.preferences, save=False)
         state = self.settings.value("layout")
         if isinstance(state, QByteArray) and not state.isEmpty():
             self.docks.restoreState(state)
+        self.results_dock.toggleView(False)  # there are no results yet
         self.statusBar()
         self.tutorial = Tutorial(self, self.settings)
         self._tutorial_offered = False
@@ -230,6 +383,10 @@ class MainWindow(QMainWindow):
         dock = QtAds.CDockWidget(self.docks, name)
         dock.setObjectName(name)
         dock.setWidget(widget)
+        area = dock.findChild(QScrollArea)
+        if area is not None:  # panels follow the width of the dock, without scrolling sideways
+            area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            area.setFrameShape(QFrame.Shape.NoFrame)
         dock.setFeature(QtAds.CDockWidget.DockWidgetFeature.DockWidgetClosable, name != "view")
         return dock
 
@@ -262,8 +419,62 @@ class MainWindow(QMainWindow):
         self.about_action.triggered.connect(self._about)
         self.help_menu.addAction(self.about_action)
 
+    def _build_topbar(self) -> None:
+        """The dark bar on top, as in the slicers: open, the Prepare / Results tabs and,
+        on the right, the rounded Calculate button."""
+        bar = QToolBar()
+        bar.setObjectName("topbar")
+        bar.setMovable(False)
+        bar.setFloatable(False)
+        bar.setIconSize(QSize(18, 18))
+        bar.toggleViewAction().setVisible(False)
+        self.addToolBar(Qt.ToolBarArea.TopToolBarArea, bar)
+        self.topbar = bar
+        brand = QLabel("FEA3D")
+        brand.setObjectName("brand")
+        bar.addWidget(brand)
+        self.open_button = QToolButton()
+        self.open_button.clicked.connect(self._ask_open)
+        self.preferences_button = QToolButton()
+        self.preferences_button.clicked.connect(self.edit_preferences)
+        for button, name in ((self.open_button, "open"), (self.preferences_button, "settings")):
+            button.setIcon(icon(name, "#e8eaea", "#7c8486"))
+            bar.addWidget(button)
+        bar.addWidget(self._gap(18))
+        self.prepare_tab = QToolButton()
+        self.prepare_tab.clicked.connect(self.show_model)
+        self.results_tab = QToolButton()
+        self.results_tab.clicked.connect(self.show_results)
+        for tab in (self.prepare_tab, self.results_tab):
+            tab.setProperty("tab", True)
+            tab.setCheckable(True)
+            bar.addWidget(tab)
+        spacer = QWidget()
+        spacer.setSizePolicy(spacer.sizePolicy().Policy.Expanding, spacer.sizePolicy().Policy.Fixed)
+        bar.addWidget(spacer)
+        run = self.load_panel.run_button
+        run.setObjectName("primary")
+        run.setIcon(icon("play", "#ffffff", "#9aa0a2", size=14))
+        bar.addWidget(run)
+        self._sync_tabs()
+
+    @staticmethod
+    def _gap(width: int) -> QWidget:
+        gap = QWidget()
+        gap.setFixedWidth(width)
+        return gap
+
+    def _sync_tabs(self) -> None:
+        self.results_tab.setEnabled(self.results_panel.grid is not None)
+        self.prepare_tab.setChecked(not self.showing_results)
+        self.results_tab.setChecked(self.showing_results)
+
     def retranslate(self) -> None:
         self.setWindowTitle(self.tr("FEA3D"))
+        self.prepare_tab.setText(self.tr("Prepare"))
+        self.results_tab.setText(self.tr("Results"))
+        self.open_button.setToolTip(self.tr("Open 3MF…"))
+        self.preferences_button.setToolTip(self.tr("Preferences…"))
         self.view_dock.setWindowTitle(self.tr("3D view"))
         self.project_dock.setWindowTitle(self.tr("Project"))
         self.properties_dock.setWindowTitle(self.tr("Load case"))
@@ -302,12 +513,21 @@ class MainWindow(QMainWindow):
         self.preferences = preferences
         app = QApplication.instance()
         apply_theme(app, preferences.theme)
+        # The application's new style sheet reaches the docks later, from the event loop,
+        # and would cover theirs: set it now and once more after that.
+        self._style_docks()
+        QTimer.singleShot(0, self._style_docks)
         self.view.set_theme(preferences.theme)
         self.load_panel.set_preferences(preferences)
         self.results_panel.set_preferences(preferences)
         install_language(preferences.language_code())
         if save:
             save_preferences(preferences, self.settings)
+
+    def _style_docks(self) -> None:
+        sheet = self._ads_style + dock_style_sheet(colours(self.preferences.theme))
+        self.docks.setStyleSheet("")
+        self.docks.setStyleSheet(sheet)
 
     def edit_preferences(self) -> None:
         dialog = PreferencesDialog(self.preferences, self)
@@ -370,9 +590,7 @@ class MainWindow(QMainWindow):
     def open_results(self, folder: str) -> None:
         """Show the results of a finished analysis."""
         self.results_panel.load(folder)
-        self.showing_results = True
-        self.results_dock.toggleView(True)
-        self.results_dock.raise_()
+        self.show_results()
         self.message(self.tr("Results in {0}").format(folder))
 
     def open_comparison(self, folder: str) -> None:
@@ -386,9 +604,25 @@ class MainWindow(QMainWindow):
         self.comparison_dialog.show()
         self.message(self.tr("Orientations compared in {0}").format(folder))
 
+    def show_results(self) -> None:
+        """The Results tab: the maps of the last analysis, with their panel."""
+        if self.results_panel.grid is None:
+            self._sync_tabs()
+            return
+        self.showing_results = True
+        self.results_dock.toggleView(True)
+        self.results_dock.raise_()
+        self.results_panel.update_view()
+        self._sync_tabs()
+
     def show_model(self) -> None:
-        """Back from the results to the part and its load case."""
+        """Back from the results to the part and its load case (the Prepare tab)."""
+        was_showing = self.showing_results
         self.showing_results = False
+        self._sync_tabs()
+        if not was_showing:
+            return
+        self.results_dock.toggleView(False)
         self.view.plotter.remove_actor("results")
         self.view.plotter.remove_actor("critical")
         clear_scalar_bars(self.view.plotter)

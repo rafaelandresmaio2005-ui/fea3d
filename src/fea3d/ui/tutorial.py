@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-HIGHLIGHT = "#ff8a00"
+HIGHLIGHT = "#ff6f00"  # the slicers' orange, for what to do next
 SETTINGS_KEY = "tutorial/done"
 
 
@@ -44,6 +44,7 @@ class Tutorial(QFrame):
             f"#tutorial {{ background: palette(window); border: 2px solid {HIGHLIGHT};"
             " border-radius: 10px; }"
         )
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.setFixedWidth(360)
         layout = QVBoxLayout(self)
         self.counter = QLabel()
@@ -62,6 +63,7 @@ class Tutorial(QFrame):
         self.close_button = QPushButton()
         self.close_button.clicked.connect(self.finish)
         self.next_button = QPushButton()
+        self.next_button.setObjectName("primary")
         self.next_button.clicked.connect(self.next)
         buttons.addWidget(self.close_button)
         buttons.addStretch()

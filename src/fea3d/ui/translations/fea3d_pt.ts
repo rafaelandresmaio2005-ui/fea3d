@@ -4,6 +4,10 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>Prepare</source>
+        <translation>Preparar</translation>
+    </message>
+    <message>
         <source>Tutorial</source>
         <translation>Tutorial</translation>
     </message>
@@ -547,6 +551,37 @@ Deslocamento {3}
     <message>
         <source>Close tutorial</source>
         <translation>Fechar o tutorial</translation>
+    </message>
+</context>
+<context>
+    <name>View3D</name>
+    <message>
+        <source>Isometric view</source>
+        <translation>Vista isométrica</translation>
+    </message>
+    <message>
+        <source>Top view</source>
+        <translation>Vista de cima</translation>
+    </message>
+    <message>
+        <source>Front view</source>
+        <translation>Vista de frente</translation>
+    </message>
+    <message>
+        <source>Side view</source>
+        <translation>Vista de lado</translation>
+    </message>
+    <message>
+        <source>Fit the part in the view</source>
+        <translation>Enquadrar a peça</translation>
+    </message>
+    <message>
+        <source>Clear the selection</source>
+        <translation>Limpar a seleção</translation>
+    </message>
+    <message>
+        <source>Drag to turn · scroll to zoom · Shift+click adds faces</source>
+        <translation>Arrastar roda · scroll faz zoom · Shift+clique junta faces</translation>
     </message>
 </context>
 </TS>
