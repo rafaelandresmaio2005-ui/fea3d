@@ -201,6 +201,15 @@ A versão de referência da especificação é a online, editável: https://clau
   - No G-code da P2S (travel_case, placa 1): 79 182 linhas e 71 842 segmentos em 0,1 s, 4,6 MB. O filamento ao longo das linhas dá 9672,8 mm, exatamente o total do Bambu Studio. O filamento empurrado sem mover (recuperar retrações, purga) fica contado à parte.
   - A ventoinha da peça é o `M106` sem `P` ou com `P0`/`P1`; a auxiliar (`P2`) e a da câmara (`P3`) da P2S não entram.
 
+- **Perfis de impressora, filamento e processo (pedido 22):**
+  - `fea3d.core.slicer.profiles` lê os perfis (presets) do Bambu Studio e do Orca: os que vêm com a app, a cópia mais recente que a app descarrega para `~/Library/Application Support/<slicer>/system` (ganha a versão mais nova de cada fabricante) e os do utilizador (`…/user/<conta>/{machine,filament,process}`).
+  - Cada perfil só tem o que muda em relação ao pai (`inherits`); a cadeia é seguida até ao `fdm_*_common`, com os modelos de `include` (os G-codes longos do Bambu). Os nomes procuram-se primeiro no mesmo fabricante, porque cada um tem o seu `fdm_filament_common`; depois na biblioteca de filamentos do Orca.
+  - `project_settings(impressora, processo, [filamentos])` junta-os como o `project_settings.config` de um 3MF, para o resto do código os ler da mesma maneira.
+  - `fea3d-profiles [nome] [--slicer bambu|orca] [--kind machine|filament|process] [--user] [--key chave]` lista os perfis ou mostra um resolvido, com a cadeia de herança.
+  - Neste Mac resolvem-se todos: 3049 perfis do Bambu Studio e 1476 do Orca, incluindo os do Rafael.
+  - Os perfis de sistema indicados no `travel_case.3mf` dão os mesmos valores que o projeto guarda (cerca de 400 chaves), exceto as que o utilizador mudou. Muda só a escrita dos números ("8.0" e "8", "100" e "100%").
+  - Não dá os valores que nenhum perfil define (cerca de 170 neste projeto): esses estão no código do slicer. Um valor de filamento que só alguns filamentos definem também fica de fora, com aviso.
+
 ## Instalar o ambiente
 
 Requer um Mac com Apple Silicon, macOS 15 ou mais recente e Homebrew.
