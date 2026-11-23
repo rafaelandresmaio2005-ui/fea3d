@@ -17,6 +17,7 @@ from fea3d.core.geometry.tetmesh import build_tetmesh, check_tetmesh
 from fea3d.core.slicer.archive import read_slicer_file
 from fea3d.core.slicer.compare import compare, read_gcode_paths
 from fea3d.core.slicer.gcode_markers import Dialect, Marker
+from fea3d.core.slicer.gcode_reader import read_toolpath_file
 from fea3d.core.slicer.model3mf import read_3mf
 from fea3d.core.slicer.settings import SlicerSettings
 
@@ -237,6 +238,25 @@ def test_regions_match_the_bambu_gcode():
         assert agreement.by_region[region] > 0.97, region
     # The slicer's layers are the ones the segmentation made.
     assert len(segmentation.layers) == 80
+
+
+@pytest.mark.skipif(not TRAVEL_CASE_GCODE.exists(), reason="no travel_case G-code in amostras/")
+def test_whole_p2s_gcode_is_read_as_a_stream():
+    """Pedido 21's acceptance test: a whole P2S G-code, with the slicer's own totals."""
+    toolpath = read_toolpath_file(TRAVEL_CASE_GCODE, plate=1)
+    # Measured 23 Nov 2026: 79 182 lines, 71 842 segments, 9672.8 mm as declared.
+    assert len(toolpath) > 70_000
+    assert toolpath.deposited_length() == pytest.approx(toolpath.declared["filament_mm"], abs=0.05)
+    assert toolpath.layers == toolpath.declared["layers"] == 80
+    assert toolpath.nbytes < 80 * len(toolpath)
+    printed = toolpath.layer >= 0
+    assert np.all(np.isfinite(toolpath.width[printed]))
+    assert np.all(np.isfinite(toolpath.nozzle_temperature[printed]))
+    assert np.all(toolpath.speed[printed] > 0)
+    assert np.all((toolpath.fan >= 0) & (toolpath.fan <= 1))
+    # Every printed line type of the slicer is there.
+    for feature in ("Outer wall", "Inner wall", "Sparse infill", "Internal solid infill"):
+        assert toolpath.feature_mask(feature).any(), feature
 
 
 @pytest.mark.skipif(not TRAVEL_CASE.exists(), reason="no travel_case in amostras/")

@@ -11,7 +11,6 @@ regions of each object and, with ``--gcode``, how well they match the slicer.
 
 import argparse
 import sys
-import zipfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,6 +19,7 @@ import numpy as np
 
 from fea3d.core.geometry.regions import Region, RegionError, RegionSettings, Segmentation, segment
 from fea3d.core.slicer.gcode_paths import ExtrusionPaths, read_paths
+from fea3d.core.slicer.gcode_reader import open_gcode
 
 #: Region each line type belongs to: Bambu Studio, Orca Slicer and PrusaSlicer names.
 #: Line types not listed (brim, support, ironing, gap fill, "Floating vertical shell" from
@@ -103,21 +103,9 @@ def compare(segmentation: Segmentation, paths: ExtrusionPaths, bounds: np.ndarra
 
 
 def read_gcode_paths(path: str | Path, plate: int | None = None) -> ExtrusionPaths:
-    """Extrusion paths of a .gcode file or of one plate of a sliced .gcode.3mf."""
-    path = Path(path)
-    if zipfile.is_zipfile(path):
-        with zipfile.ZipFile(path) as archive:
-            names = sorted(n for n in archive.namelist() if n.endswith(".gcode"))
-            if plate is not None:
-                names = [n for n in names if n.endswith(f"plate_{plate}.gcode")]
-            if not names:
-                raise ValueError(
-                    f"{path.name} has no G-code" + (f" for plate {plate}" if plate else "")
-                )
-            text = archive.read(names[0]).decode("utf-8", errors="replace")
-    else:
-        text = path.read_text(encoding="utf-8", errors="replace")
-    return read_paths(text.splitlines())
+    """Extrusion paths of a .gcode file or of one plate of a sliced .gcode.3mf (streamed)."""
+    with open_gcode(path, plate) as lines:
+        return read_paths(lines)
 
 
 def format_regions(name: str, segmentation: Segmentation) -> str:

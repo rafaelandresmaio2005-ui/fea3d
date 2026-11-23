@@ -54,6 +54,7 @@ fea3d-materials = "fea3d.core.materials.library:main"
 fea3d-regions = "fea3d.core.slicer.compare:main"
 fea3d-tetmesh = "fea3d.core.geometry.tetmesh:main"
 fea3d-rve = "fea3d.core.homogenization.tables:main"
+fea3d-gcode = "fea3d.core.slicer.gcode_reader:main"
 
 [project.gui-scripts]
 fea3d = "fea3d.ui.app:main"

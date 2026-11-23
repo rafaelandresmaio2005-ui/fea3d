@@ -141,7 +141,7 @@ A versão de referência da especificação é a online, editável: https://clau
   - Tema escuro por omissão, com opção de tema claro.
   - Preferências (⌘,): idioma (sistema, EN ou PT), separador decimal à parte, e unidades de comprimento, força, tensão e temperatura.
   - As traduções estão em `src/fea3d/ui/translations/fea3d_pt.ts`, editável no Qt Linguist (`pyside6-linguist`), sem passo de compilação.
-  - Os ícones Lucide ainda não estão incluídos.
+  - Os ícones são desenhos próprios (`src/fea3d/ui/icons.py`); ver "Aspeto ao estilo dos slicers" abaixo.
   - **Falta o Rafael correr a app no Mac e dizer o que vê.**
 
 - **Cargas e apoios (pedido 18):** no painel "Caso de carga" da janela:
@@ -186,6 +186,20 @@ A versão de referência da especificação é a online, editável: https://clau
   - Um cartão na janela diz o que fazer, e um contorno laranja marca onde.
   - Avança sozinho quando o passo é feito: abrir o 3MF, escolher a peça, rodar a vista, selecionar faces, apoio, força, calcular, ler os resultados e comparar orientações. "Seguinte" salta um passo.
   - Aparece na primeira vez que a app abre, e depois em Ajuda › Tutorial.
+
+- **Aspeto ao estilo dos slicers (pedido do Rafael, 23 nov. 2026):**
+  - Cores, tamanhos e disposição inspirados no Orca Slicer e no Bambu Studio: verde-azulado para o que está ativo, laranja para a seleção, painéis brancos (claro) ou carvão (escuro).
+  - Barra de topo escura com abrir, preferências, os separadores **Preparar / Resultados** e o botão **Calcular** arredondado à direita.
+  - Vista 3D com a peça sobre uma placa de impressão (grelha de 10 mm, eixos X/Y/Z no canto) e uma barra de vistas: isométrica, cima, frente, lado, enquadrar e limpar a seleção.
+  - Só o aspeto é inspirado no Orca: nenhum código nem ícone dele (AGPL) foi copiado.
+
+- **Leitor de G-code (pedido 21):**
+  - `fea3d.core.slicer.gcode_reader` lê o G-code linha a linha (de um .gcode ou de uma placa de um .gcode.3mf, sem extrair o zip) e devolve cada segmento que extrude, em arrays numpy: início e fim, tipo de linha, largura, altura da camada, camada, ferramenta, filamento, velocidade, temperaturas do bico, da mesa e da câmara, e ventoinha da peça.
+  - Percebe os dois dialetos (Bambu Studio e Orca), arcos G2/G3 (também com Z), posições e E absolutos ou relativos, G92, várias ferramentas e os totais e a configuração escritos pelo slicer.
+  - Cada coluna cresce num `array.array` e passa para o numpy sem cópia: 64 bytes por segmento, seja qual for o tamanho do ficheiro.
+  - `fea3d-gcode placa.gcode.3mf [--plate N] [--npz saída.npz]` mostra o resumo e pode guardar os arrays.
+  - No G-code da P2S (travel_case, placa 1): 79 182 linhas e 71 842 segmentos em 0,1 s, 4,6 MB. O filamento ao longo das linhas dá 9672,8 mm, exatamente o total do Bambu Studio. O filamento empurrado sem mover (recuperar retrações, purga) fica contado à parte.
+  - A ventoinha da peça é o `M106` sem `P` ou com `P0`/`P1`; a auxiliar (`P2`) e a da câmara (`P3`) da P2S não entram.
 
 ## Instalar o ambiente
 
