@@ -210,6 +210,14 @@ A versão de referência da especificação é a online, editável: https://clau
   - Os perfis de sistema indicados no `travel_case.3mf` dão os mesmos valores que o projeto guarda (cerca de 400 chaves), exceto as que o utilizador mudou. Muda só a escrita dos números ("8.0" e "8", "100" e "100%").
   - Não dá os valores que nenhum perfil define (cerca de 170 neste projeto): esses estão no código do slicer. Um valor de filamento que só alguns filamentos definem também fica de fora, com aviso.
 
+- **Voxelização do toolpath (pedido 23):**
+  - `fea3d.core.geometry.voxelize` põe o plástico de cada linha do G-code numa grelha de voxels: quadrados de 0,5 mm em XY (`size`) e um voxel por camada impressa em Z (ou `layers_per_voxel` camadas juntas), como decidido para o N2.
+  - O volume de cada segmento (filamento × secção do filamento) é espalhado ao longo da linha e, se a linha for larga, também na largura. Por isso o volume e a massa (com a densidade de cada filamento) conservam-se exatamente.
+  - Cada voxel guarda o volume e a fração de material, a massa, a direção do cordão na camada, a coerência (1 = cordões todos paralelos, 0 = cruzados por igual) e o tipo de linha com mais volume.
+  - Só se guardam os voxels com material, e o G-code é tratado em blocos: a memória segue o tamanho da peça, não da caixa à volta.
+  - `fea3d-voxels placa.gcode.3mf [--size 0.5] [--layers 1] [--exclude Custom] [--vtu voxels.vtu]` mostra o resumo e pode guardar os voxels para o ParaView.
+  - Na placa da P2S (travel_case): 537 mil voxels em 1,1 s, com 24,196 g; o Bambu Studio diz 24,20 g (−0,01 %, o arredondamento dele). O enchimento sólido fica com fração 0,99 e as paredes exteriores com 0,98. As pontes (bridges) passam de 1 (1,20), porque o cordão de ponte é redondo e mais alto do que a camada.
+
 ## Instalar o ambiente
 
 Requer um Mac com Apple Silicon, macOS 15 ou mais recente e Homebrew.

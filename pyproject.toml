@@ -56,6 +56,7 @@ fea3d-tetmesh = "fea3d.core.geometry.tetmesh:main"
 fea3d-rve = "fea3d.core.homogenization.tables:main"
 fea3d-gcode = "fea3d.core.slicer.gcode_reader:main"
 fea3d-profiles = "fea3d.core.slicer.profiles:main"
+fea3d-voxels = "fea3d.core.geometry.voxelize:main"
 
 [project.gui-scripts]
 fea3d = "fea3d.ui.app:main"
