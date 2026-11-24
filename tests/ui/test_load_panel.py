@@ -49,13 +49,8 @@ def facing(window, direction) -> int:
 
 def add(window, kind: str, direction, **values):
     window.pick_triangle(facing(window, direction))
-    panel = window.load_panel
-    if "force" in values:
-        for spin, v in zip(panel.force, values["force"], strict=True):
-            spin.setValue(v)
-    if "pressure" in values:
-        panel.pressure.setValue(values["pressure"])
-    return panel.add_item(kind)
+    value = values.get("force", values.get("pressure"))
+    return window.load_panel.add_item(kind, value=value)
 
 
 def wait_for(panel, timeout=300):
@@ -70,11 +65,9 @@ def wait_for(panel, timeout=300):
 
 def test_selecting_faces(window):
     panel = window.load_panel
-    assert not panel.fixed_button.isEnabled()
     window.pick_triangle(facing(window, [-1, 0, 0]))
     assert panel.selection.size == 2  # the two triangles of the 10 x 5 mm end
     assert panel.selection_area == pytest.approx(50)
-    assert panel.fixed_button.isEnabled()
     window.pick_triangle(facing(window, [1, 0, 0]), add=True)
     assert panel.selection.size == 4
     window.pick_triangle(facing(window, [1, 0, 0]), add=True)  # again: removed
@@ -100,8 +93,7 @@ def test_items_become_the_load_case(window):
     assert set(np.unique(marks[fixed.triangles])) == {2}  # supports
     assert set(np.unique(marks[force.triangles])) == {3}  # loads
     assert window.load_panel.run_button.isEnabled()
-    window.load_panel.list.setCurrentRow(2)
-    window.load_panel.remove_selected()
+    window.load_panel.remove_item(window.load_panel.items[2])
     assert len(window.load_panel.items) == 2
 
 

@@ -90,7 +90,8 @@ def boundaries_for_load_case(
     boundaries = []
     for support in load_case.supports:
         facets = facets_for_faces(mesh, surface, support.faces)
-        boundaries.append(Boundary(support.type, facets, name=support.name))
+        axes = support.axes if support.type == "fixed" else (True, True, True)
+        boundaries.append(Boundary(support.type, facets, name=support.name, axes=axes))
     for load in load_case.loads:
         facets = facets_for_faces(mesh, surface, load.faces)
         value = np.array(load.force, dtype=float) if load.type == "force" else load.pressure

@@ -99,3 +99,16 @@ def test_project_needs_a_load_case(example_project_data):
     example_project_data["load_cases"] = []
     with pytest.raises(ValidationError, match="load_cases"):
         Project.model_validate(example_project_data)
+
+
+def test_fixed_support_axes():
+    from fea3d.core.schemas.loads import FixedSupport
+
+    assert FixedSupport(name="base", faces=(1,)).axes == (True, True, True)
+    assert FixedSupport(name="base", faces=(1,), axes=(True, False, True)).axes == (
+        True,
+        False,
+        True,
+    )
+    with pytest.raises(ValueError, match="holds no axis"):
+        FixedSupport(name="base", faces=(1,), axes=(False, False, False))

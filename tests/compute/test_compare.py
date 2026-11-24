@@ -101,3 +101,18 @@ def test_comparison_file_round_trip(tmp_path):
     read = read_comparison(tmp_path)
     assert read == rows
     assert yaml.safe_load((tmp_path / "comparison.yaml").read_text())["best"] == "as_printed"
+
+
+def test_turned_supports_keep_their_axes():
+    from fea3d.compute.pipeline import _turned_load_case
+    from fea3d.core.schemas.loads import FixedSupport, ForceLoad, LoadCase
+
+    case = LoadCase(
+        name="c",
+        supports=(FixedSupport(name="s", faces=(0,), axes=(True, False, False)),),
+        loads=(ForceLoad(name="f", faces=(1,), force=(0, 0, -10)),),
+    )
+    quarter_about_y = np.array([[0.0, 0, 1], [0, 1, 0], [-1, 0, 0]])  # x goes to -z
+    turned = _turned_load_case(case, quarter_about_y)
+    assert turned.supports[0].axes == (False, False, True)
+    assert turned.loads[0].force == pytest.approx((-10, 0, 0))

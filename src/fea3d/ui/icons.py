@@ -30,6 +30,13 @@ SHAPES = {
     "chevron_down": '<path d="m6 9 6 6 6-6"/>',
     "chevron_up": '<path d="m6 15 6-6 6 6"/>',
     "check": '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+    "anchor": '<path d="M12 3v10"/><path d="m8 9 4 4 4-4"/><path d="M4 16h16"/>'
+    '<path d="m6 20 2-4M10 20l2-4M14 20l2-4M18 20l1.5-3"/>',
+    "rollers": '<path d="M12 3v6"/><path d="M5 9h14"/><circle cx="8.5" cy="12.5" r="2.5"/>'
+    '<circle cx="15.5" cy="12.5" r="2.5"/><path d="M4 18h16"/>',
+    "arrow": '<path d="M12 3v14"/><path d="m6 11 6 6 6-6"/><path d="M5 21h14"/>',
+    "pressure": '<path d="M7 3v9M12 3v9M17 3v9"/><path d="m5 10 2 2.5L9 10M10 10l2 2.5 2-2.5'
+    'M15 10l2 2.5 2-2.5"/><path d="M4 17h16"/><path d="M4 21h16"/>',
 }
 
 

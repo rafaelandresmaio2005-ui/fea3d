@@ -1,31 +1,32 @@
-"""Supports, loads and the analysis of the open object (pedido 18).
+"""The study of the open object: supports, loads, material, and running the analysis.
 
-The faces come from the 3D view: a click selects the face around the triangle clicked
-(neighbours whose normals differ by less than 20 degrees, as in the face picker of
-pedido 04), Shift+click adds or removes faces. With faces selected, a button turns them
-into a fixed or sliding support, a force (three components) or a pressure, with values
-in the display units of the preferences. "Calculate" sends the load case to the compute
+Supports and loads are made in the way of the CAD simulation tools: Supports or Loads in
+the top bar opens a dialog over the 3D view (:mod:`fea3d.ui.conditions`) where the faces
+are picked and the values typed. Here they are listed in a tree (Material, Supports,
+Loads) where a double click edits one again and the right button suppresses or deletes
+it. Values are typed in the display units of the preferences and kept internally in N
+and MPa. "Calculate" (pedido 18, now in the top bar) sends the load case to the compute
 process (pedido 16); progress shows below, and the run can be cancelled.
 """
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QEvent, QTimer, Signal
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
     QFormLayout,
-    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
-    QListWidget,
-    QListWidgetItem,
+    QMenu,
     QProgressBar,
     QPushButton,
+    QTreeWidget,
+    QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -39,10 +40,14 @@ from fea3d.core.schemas.loads import (
     PressureLoad,
     SlidingSupport,
 )
+from fea3d.ui.icons import icon
 from fea3d.ui.preferences import Preferences
 
 SUPPORT_KINDS = ("fixed", "sliding")
 LOAD_KINDS = ("force", "pressure")
+_ITEM_ROLE = Qt.ItemDataRole.UserRole
+KIND_ICONS = {"fixed": "anchor", "sliding": "rollers", "force": "arrow", "pressure": "pressure"}
+KIND_COLOURS = {"fixed": "#2f80ed", "sliding": "#2f80ed", "force": "#d01b1b", "pressure": "#d01b1b"}
 
 
 @dataclass
@@ -51,16 +56,27 @@ class LoadItem:
     name: str
     triangles: np.ndarray
     value: tuple[float, float, float] | float | None = None  # internal units
+    #: fixed: which of Ux, Uy, Uz are held.
+    axes: tuple[bool, bool, bool] = (True, True, True)
+    #: force: "normal" (value = magnitude pushing into the faces) or "vector".
+    direction: str = "vector"
+    magnitude: float = 0.0  # N, for a force normal to the faces
+    suppressed: bool = False
+    uid: int = field(default=0)
 
     def schema(self):
         faces = tuple(int(t) for t in self.triangles)
         if self.kind == "fixed":
-            return FixedSupport(name=self.name, faces=faces)
+            return FixedSupport(name=self.name, faces=faces, axes=self.axes)
         if self.kind == "sliding":
             return SlidingSupport(name=self.name, faces=faces)
         if self.kind == "force":
             return ForceLoad(name=self.name, faces=faces, force=tuple(self.value))
         return PressureLoad(name=self.name, faces=faces, pressure=float(self.value))
+
+    @property
+    def is_support(self) -> bool:
+        return self.kind in SUPPORT_KINDS
 
 
 class LoadCasePanel(QWidget):
@@ -68,8 +84,12 @@ class LoadCasePanel(QWidget):
     finished = Signal(str)
     #: The comparison of orientations finished; its folder.
     compared = Signal(str)
-    #: Items changed: (triangles, kind) of every item, for the 3D view.
+    #: Items changed (added, edited, suppressed, deleted), for the 3D view.
     items_changed = Signal()
+    #: Asks the window to edit an item again (double click or Edit in the tree).
+    edit_requested = Signal(object)
+    #: The item picked in the tree (None when none), to light up its faces.
+    highlighted = Signal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -79,6 +99,8 @@ class LoadCasePanel(QWidget):
         self.preferences = Preferences()
         self.project: Path | None = None
         self.object_id: int | None = None
+        #: The part's surface (trimesh), for normals and areas of the picked faces.
+        self.surface = None
         self.results_root: Path | None = None  # default: next to the 3MF
         self.rve_voxels_per_line = 4.0
         self.job: ComputeJob | None = None
@@ -87,43 +109,36 @@ class LoadCasePanel(QWidget):
         self._timer.setInterval(200)
         self._timer.timeout.connect(self._poll)
         self._counters = dict.fromkeys(SUPPORT_KINDS + LOAD_KINDS, 0)
+        self._next_uid = 1
 
         layout = QVBoxLayout(self)
         self.selection_label = QLabel()
+        self.selection_label.setWordWrap(True)
         layout.addWidget(self.selection_label)
 
-        self.add_box = QGroupBox()
-        grid = QGridLayout(self.add_box)
-        self.fixed_button = QPushButton()
-        self.sliding_button = QPushButton()
-        self.fixed_button.clicked.connect(lambda: self.add_item("fixed"))
-        self.sliding_button.clicked.connect(lambda: self.add_item("sliding"))
-        grid.addWidget(self.fixed_button, 0, 0)
-        grid.addWidget(self.sliding_button, 0, 1)
-        self.force = [self._spin(-1e7, 1e7) for _ in range(3)]
-        force_row = QHBoxLayout()
-        for spin in self.force:
-            force_row.addWidget(spin)
-        self.force_button = QPushButton()
-        self.force_button.clicked.connect(lambda: self.add_item("force"))
-        grid.addLayout(force_row, 1, 0, 1, 2)
-        grid.addWidget(self.force_button, 2, 0, 1, 2)
-        self.pressure = self._spin(-1e6, 1e6)
-        self.pressure_button = QPushButton()
-        self.pressure_button.clicked.connect(lambda: self.add_item("pressure"))
-        grid.addWidget(self.pressure, 3, 0)
-        grid.addWidget(self.pressure_button, 3, 1)
-        layout.addWidget(self.add_box)
+        self.tree = QTreeWidget()
+        self.tree.setHeaderHidden(True)
+        self.tree.setRootIsDecorated(True)
+        self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.tree.customContextMenuRequested.connect(self._context_menu)
+        self.tree.itemDoubleClicked.connect(self._double_clicked)
+        self.tree.currentItemChanged.connect(self._current_changed)
+        self.material_node = QTreeWidgetItem(self.tree)
+        self.supports_node = QTreeWidgetItem(self.tree)
+        self.loads_node = QTreeWidgetItem(self.tree)
+        for node in (self.supports_node, self.loads_node):
+            node.setExpanded(True)
+        layout.addWidget(self.tree, 1)
 
-        self.list = QListWidget()
-        layout.addWidget(self.list)
-        self.remove_button = QPushButton()
-        self.remove_button.clicked.connect(self.remove_selected)
-        layout.addWidget(self.remove_button)
+        self.check_label = QLabel()
+        self.check_label.setWordWrap(True)
+        self.check_label.setObjectName("check")
+        layout.addWidget(self.check_label)
 
         self.analysis_box = QGroupBox()
         form = QFormLayout(self.analysis_box)
         self.material = QComboBox()
+        self.material.currentIndexChanged.connect(self._fill_tree)
         self.element_size = self._spin(0.2, 50)
         self.element_size.setValue(2.0)
         self.material_label, self.size_label = QLabel(), QLabel()
@@ -132,7 +147,7 @@ class LoadCasePanel(QWidget):
         layout.addWidget(self.analysis_box)
 
         buttons = QHBoxLayout()
-        self.run_button = QPushButton()
+        self.run_button = QPushButton()  # shown in the window's top bar
         self.run_button.clicked.connect(self.run)
         self.cancel_button = QPushButton()
         self.cancel_button.clicked.connect(self.cancel)
@@ -148,7 +163,6 @@ class LoadCasePanel(QWidget):
         self.status.setWordWrap(True)
         layout.addWidget(self.progress)
         layout.addWidget(self.status)
-        layout.addStretch()
         self._load_materials()
         self.retranslate()
         self._update()
@@ -157,8 +171,8 @@ class LoadCasePanel(QWidget):
     def _spin(low: float, high: float) -> QDoubleSpinBox:
         spin = QDoubleSpinBox()
         spin.setRange(low, high)
-        spin.setMinimumWidth(60)  # the range would make it as wide as 10 digits
         spin.setDecimals(3)
+        spin.setMinimumWidth(60)
         return spin
 
     def _load_materials(self) -> None:
@@ -167,21 +181,23 @@ class LoadCasePanel(QWidget):
         for material in load_library():
             self.material.addItem(material.name, material.id)
 
+    # ----- texts -----
+
+    def kind_names(self) -> dict[str, str]:
+        return {
+            "fixed": self.tr("Fixed support"),
+            "sliding": self.tr("Sliding support"),
+            "force": self.tr("Force"),
+            "pressure": self.tr("Pressure"),
+        }
+
     def retranslate(self) -> None:
-        self.add_box.setTitle(self.tr("Add to the selected faces"))
-        self.fixed_button.setText(self.tr("Fixed support"))
-        self.sliding_button.setText(self.tr("Sliding support"))
-        self.force_button.setText(self.tr("Force"))
-        self.pressure_button.setText(self.tr("Pressure"))
-        self.remove_button.setText(self.tr("Remove"))
         self.analysis_box.setTitle(self.tr("Analysis"))
         self.material_label.setText(self.tr("Material"))
         self.size_label.setText(self.tr("Element size"))
         self.run_button.setText(self.tr("Calculate"))
         self.compare_button.setText(self.tr("Compare 6 orientations"))
         self.cancel_button.setText(self.tr("Cancel"))
-        for spin, axis in zip(self.force, "xyz", strict=True):
-            spin.setToolTip(self.tr("Force along {0}").format(axis))
         self.set_preferences(self.preferences)
         self._update()
 
@@ -192,10 +208,10 @@ class LoadCasePanel(QWidget):
 
     def set_preferences(self, preferences: Preferences) -> None:
         self.preferences = preferences
-        for spin in self.force:
-            spin.setSuffix(f" {preferences.units['force']}")
-        self.pressure.setSuffix(f" {preferences.units['stress']}")
         self.element_size.setSuffix(" mm")
+        self._fill_tree()
+
+    # ----- the object and the picked faces -----
 
     def set_object(self, project: str | Path | None, object_id: int | None) -> None:
         self.project = None if project is None else Path(project)
@@ -209,58 +225,198 @@ class LoadCasePanel(QWidget):
         self.selection_area = area
         self._update()
 
-    def add_item(self, kind: str) -> LoadItem | None:
-        if self.selection.size == 0:
+    def faces_normal(self, triangles: np.ndarray) -> np.ndarray:
+        """Area-weighted mean outward normal of ``triangles`` (unit; zero if none)."""
+        if self.surface is None or len(triangles) == 0:
+            return np.zeros(3)
+        normals = np.asarray(self.surface.face_normals)[triangles]
+        areas = np.asarray(self.surface.area_faces)[triangles]
+        mean = (normals * areas[:, None]).sum(axis=0)
+        length = np.linalg.norm(mean)
+        return mean / length if length > 0 else np.zeros(3)
+
+    # ----- items -----
+
+    def add_item(
+        self,
+        kind: str,
+        value=None,
+        axes: tuple[bool, bool, bool] = (True, True, True),
+        direction: str = "vector",
+        triangles: np.ndarray | None = None,
+    ) -> LoadItem | None:
+        """A support or load on ``triangles`` (default: the picked faces).
+
+        ``value`` is in display units: the force (x, y, z), or its magnitude when
+        ``direction`` is "normal" (positive pushes into the faces); the pressure.
+        """
+        triangles = self.selection if triangles is None else np.asarray(triangles, np.int64)
+        if triangles.size == 0:
             return None
         self._counters[kind] += 1
-        names = {
-            "fixed": self.tr("Fixed support"),
-            "sliding": self.tr("Sliding support"),
-            "force": self.tr("Force"),
-            "pressure": self.tr("Pressure"),
-        }
-        value = None
-        if kind == "force":
-            value = tuple(self.preferences.from_display(s.value(), "force") for s in self.force)
-        elif kind == "pressure":
-            value = self.preferences.from_display(self.pressure.value(), "stress")
-        item = LoadItem(kind, f"{names[kind]} {self._counters[kind]}", self.selection.copy(), value)
+        item = LoadItem(
+            kind,
+            f"{self.kind_names()[kind]} {self._counters[kind]}",
+            triangles.copy(),
+            uid=self._next_uid,
+        )
+        self._next_uid += 1
+        self._set_values(item, value, axes, direction)
         self.items.append(item)
-        self._update()
-        self.items_changed.emit()
+        self._changed()
         return item
 
-    def remove_selected(self) -> None:
-        row = self.list.currentRow()
-        if 0 <= row < len(self.items):
-            del self.items[row]
-            self._update()
-            self.items_changed.emit()
+    def update_item(
+        self,
+        item: LoadItem,
+        value=None,
+        axes: tuple[bool, bool, bool] = (True, True, True),
+        direction: str = "vector",
+        triangles: np.ndarray | None = None,
+    ) -> None:
+        if triangles is not None and len(triangles):
+            item.triangles = np.asarray(triangles, np.int64).copy()
+        self._set_values(item, value, axes, direction)
+        self._changed()
+
+    def _set_values(self, item: LoadItem, value, axes, direction) -> None:
+        item.axes = tuple(bool(a) for a in axes) if item.kind == "fixed" else (True, True, True)
+        item.direction = direction if item.kind == "force" else "vector"
+        if item.kind == "force":
+            if direction == "normal":
+                magnitude = self.preferences.from_display(float(value or 0.0), "force")
+                item.magnitude = magnitude
+                item.value = tuple(-magnitude * self.faces_normal(item.triangles))
+            else:
+                vector = value if value is not None else (0.0, 0.0, 0.0)
+                item.value = tuple(self.preferences.from_display(v, "force") for v in vector)
+        elif item.kind == "pressure":
+            item.value = self.preferences.from_display(float(value or 0.0), "stress")
+        else:
+            item.value = None
+
+    def remove_item(self, item: LoadItem) -> None:
+        if item in self.items:
+            self.items.remove(item)
+            self._changed()
+
+    def set_suppressed(self, item: LoadItem, suppressed: bool) -> None:
+        item.suppressed = suppressed
+        self._changed()
+
+    def active_items(self) -> list[LoadItem]:
+        return [i for i in self.items if not i.suppressed]
+
+    def _changed(self) -> None:
+        self._update()
+        self.items_changed.emit()
 
     def load_case(self) -> LoadCase:
-        supports = [i.schema() for i in self.items if i.kind in SUPPORT_KINDS]
-        loads = [i.schema() for i in self.items if i.kind in LOAD_KINDS]
+        active = self.active_items()
+        supports = [i.schema() for i in active if i.is_support]
+        loads = [i.schema() for i in active if not i.is_support]
         return LoadCase(name="load case 1", supports=tuple(supports), loads=tuple(loads))
 
-    def _describe(self, item: LoadItem) -> str:
-        faces = self.tr("{0} triangles").format(len(item.triangles))
+    def describe(self, item: LoadItem) -> str:
+        """The value of an item, as text in the display units."""
         if item.kind == "force":
+            if item.direction == "normal":
+                return self.tr("{0} normal").format(
+                    self.preferences.format(item.magnitude, "force", 3)
+                )
             values = ", ".join(self.preferences.format(v, "force", 3) for v in item.value)
-            return f"{item.name}: ({values}) - {faces}"
+            return f"({values})"
         if item.kind == "pressure":
-            return f"{item.name}: {self.preferences.format(item.value, 'stress', 3)} - {faces}"
-        return f"{item.name} - {faces}"
+            return self.preferences.format(item.value, "stress", 3)
+        if item.kind == "fixed" and not all(item.axes):
+            return " ".join(f"U{a}" for a, held in zip("xyz", item.axes, strict=True) if held)
+        return ""
+
+    # ----- tree -----
+
+    def _fill_tree(self) -> None:
+        if not hasattr(self, "tree"):
+            return
+        current = self.current_item()
+        self.material_node.setText(0, self.tr("Material: {0}").format(self.material.currentText()))
+        self.supports_node.setText(0, self.tr("Supports"))
+        self.loads_node.setText(0, self.tr("Loads"))
+        muted = self.palette().placeholderText().color().name()
+        self.material_node.setIcon(0, icon("iso", muted, size=16))
+        self.supports_node.setIcon(0, icon("anchor", KIND_COLOURS["fixed"], size=16))
+        self.loads_node.setIcon(0, icon("arrow", KIND_COLOURS["force"], size=16))
+        for node in (self.supports_node, self.loads_node):
+            node.takeChildren()
+        for item in self.items:
+            node = self.supports_node if item.is_support else self.loads_node
+            row = QTreeWidgetItem(node)
+            text = item.name
+            if detail := self.describe(item):
+                text += f"  ·  {detail}"
+            if item.suppressed:
+                text += "  " + self.tr("(suppressed)")
+            row.setText(0, text)
+            colour = "#9a9a9a" if item.suppressed else KIND_COLOURS[item.kind]
+            row.setIcon(0, icon(KIND_ICONS[item.kind], colour, size=16))
+            row.setToolTip(0, self.tr("{0} triangles").format(len(item.triangles)))
+            row.setData(0, _ITEM_ROLE, item.uid)
+            if item.suppressed:
+                row.setForeground(0, self.palette().placeholderText())
+            if item is current:
+                self.tree.setCurrentItem(row)
+        for node in (self.supports_node, self.loads_node):
+            node.setExpanded(True)
+
+    def item_by_uid(self, uid) -> LoadItem | None:
+        return next((i for i in self.items if i.uid == uid), None)
+
+    def current_item(self) -> LoadItem | None:
+        row = self.tree.currentItem() if hasattr(self, "tree") else None
+        return None if row is None else self.item_by_uid(row.data(0, _ITEM_ROLE))
+
+    def _double_clicked(self, row: QTreeWidgetItem, _column: int) -> None:
+        item = self.item_by_uid(row.data(0, _ITEM_ROLE))
+        if item is not None:
+            self.edit_requested.emit(item)
+
+    def _current_changed(self, *_) -> None:
+        self.highlighted.emit(self.current_item())
+
+    def _context_menu(self, position) -> None:
+        row = self.tree.itemAt(position)
+        item = None if row is None else self.item_by_uid(row.data(0, _ITEM_ROLE))
+        if item is None:
+            return
+        menu = QMenu(self)
+        menu.addAction(self.tr("Edit…"), lambda: self.edit_requested.emit(item))
+        label = self.tr("Unsuppress") if item.suppressed else self.tr("Suppress")
+        menu.addAction(label, lambda: self.set_suppressed(item, not item.suppressed))
+        menu.addSeparator()
+        menu.addAction(self.tr("Delete"), lambda: self.remove_item(item))
+        menu.exec(self.tree.viewport().mapToGlobal(position))
+
+    # ----- state -----
+
+    def problems(self) -> list[str]:
+        """What is missing before the analysis can run."""
+        active = self.active_items()
+        found = []
+        if self.object_id is None:
+            found.append(self.tr("Open a project and choose a part."))
+            return found
+        if not any(i.is_support for i in active):
+            found.append(self.tr("Add a support: Supports in the top bar."))
+        if not any(not i.is_support for i in active):
+            found.append(self.tr("Add a load: Loads in the top bar."))
+        for item in active:
+            if item.kind == "force" and not np.any(item.value):
+                found.append(self.tr("{0} is zero.").format(item.name))
+            if item.kind == "pressure" and not item.value:
+                found.append(self.tr("{0} is zero.").format(item.name))
+        return found
 
     def _update(self) -> None:
-        has_selection = self.selection.size > 0
-        for button in (
-            self.fixed_button,
-            self.sliding_button,
-            self.force_button,
-            self.pressure_button,
-        ):
-            button.setEnabled(has_selection and self.object_id is not None)
-        if has_selection:
+        if self.selection.size:
             area = self.preferences.format(self.selection_area, "length", 4).split()[0]
             unit = self.preferences.units["length"]
             self.selection_label.setText(
@@ -268,19 +424,17 @@ class LoadCasePanel(QWidget):
             )
         else:
             self.selection_label.setText(self.tr("Click faces of the part to select them."))
-        self.list.clear()
-        for item in self.items:
-            QListWidgetItem(self._describe(item), self.list)
+        self._fill_tree()
+        problems = self.problems()
+        self.check_label.setText(problems[0] if problems else self.tr("Ready to calculate."))
+        self.check_label.setProperty("ok", not problems)
+        self.check_label.style().unpolish(self.check_label)
+        self.check_label.style().polish(self.check_label)
         running = self.job is not None and self.job.state is JobState.RUNNING
-        ready = (
-            self.object_id is not None
-            and any(i.kind in SUPPORT_KINDS for i in self.items)
-            and any(i.kind in LOAD_KINDS for i in self.items)
-        )
+        ready = not problems
         self.run_button.setEnabled(ready and not running)
         self.compare_button.setEnabled(ready and not running)
         self.cancel_button.setEnabled(running)
-        self.remove_button.setEnabled(bool(self.items) and not running)
 
     # ----- running -----
 
@@ -375,10 +529,12 @@ class LoadCasePanel(QWidget):
                 self.status.setText(self.tr("Cancelled."))
         self._update()
 
-    def marks(self, n_triangles: int) -> np.ndarray:
-        """Per triangle: 0 part, 1 selected, 2 support, 3 load."""
+    def marks(self, n_triangles: int, highlight: LoadItem | None = None) -> np.ndarray:
+        """Per triangle: 0 part, 1 selected (or the item picked in the tree), 2 support, 3 load."""
         marks = np.zeros(n_triangles)
-        for item in self.items:
-            marks[item.triangles] = 2 if item.kind in SUPPORT_KINDS else 3
+        for item in self.active_items():
+            marks[item.triangles] = 2 if item.is_support else 3
+        if highlight is not None:
+            marks[highlight.triangles] = 1
         marks[self.selection] = 1
         return marks

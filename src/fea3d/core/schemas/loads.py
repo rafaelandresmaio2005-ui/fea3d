@@ -30,11 +30,21 @@ class PressureLoad(Schema):
 
 
 class FixedSupport(Schema):
-    """All displacements of the faces are zero (clamped)."""
+    """The displacements of the faces along the held axes are zero (all three: clamped).
+
+    ``axes`` says which of Ux, Uy, Uz are held, in the part's own axes.
+    """
 
     type: Literal["fixed"] = "fixed"
     name: Name
     faces: FaceIds
+    axes: tuple[bool, bool, bool] = (True, True, True)
+
+    @model_validator(mode="after")
+    def _holds_something(self) -> Self:
+        if not any(self.axes):
+            raise ValueError(f"the support '{self.name}' holds no axis")
+        return self
 
 
 class SlidingSupport(Schema):

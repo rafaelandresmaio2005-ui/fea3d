@@ -10,7 +10,7 @@ Boundary conditions act on sets of boundary facets of the mesh:
 
 - **force**: a total force vector spread uniformly over the facets' area;
 - **pressure**: normal to the surface, positive pushes into the part;
-- **fixed**: every displacement zero;
+- **fixed**: every displacement zero, or only those along some axes (``axes``);
 - **sliding**: the displacement normal to the surface is zero at each node, so the
   surface can slide along itself. On a curved surface each node uses its own normal; a
   node on two sliding surfaces at an angle keeps only the direction along both.
@@ -63,6 +63,8 @@ class Boundary:
     facets: np.ndarray
     value: np.ndarray | float | None = None  # N (3,) for force, MPa for pressure
     name: str = ""
+    #: For "fixed": which of x, y, z are held (all by default).
+    axes: tuple[bool, bool, bool] = (True, True, True)
 
     def __post_init__(self):
         if self.kind not in _KINDS:
@@ -73,6 +75,8 @@ class Boundary:
             raise SolverError(f"the force '{self.name}' needs three components")
         if self.kind == "pressure" and np.ndim(self.value) != 0:
             raise SolverError(f"the pressure '{self.name}' needs one value")
+        if not any(self.axes):
+            raise SolverError(f"'{self.name or self.kind}' holds no axis")
 
 
 @dataclass(frozen=True)
@@ -186,8 +190,12 @@ def point_constraints(
     normals: dict[int, list[np.ndarray]] = {}
     for boundary in boundaries:
         points = _facet_points(mesh, boundary.facets, order)
-        if boundary.kind == "fixed":
+        if boundary.kind == "fixed" and all(boundary.axes):
             fixed[points.ravel()] = True
+        elif boundary.kind == "fixed":
+            held_axes = [np.eye(3)[a] for a in range(3) if boundary.axes[a]]
+            for p in np.unique(points):
+                normals.setdefault(int(p), []).extend(held_axes)
         elif boundary.kind == "sliding":
             normal, area = facet_normals(mesh, boundary.facets)
             weighted = np.repeat((normal * area[:, None])[:, None, :], points.shape[1], axis=1)

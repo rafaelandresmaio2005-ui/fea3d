@@ -70,16 +70,11 @@ def test_the_tour_follows_what_the_user_does(window, make_bambu_3mf, tmp_path): 
     window.pick_triangle(facing(window, [-1, 0, 0]))
     tour.check()
     assert tour.step == "support"
-    assert (
-        tour.frame.geometry().contains(
-            window.load_panel.fixed_button.mapTo(
-                window, window.load_panel.fixed_button.rect().center()
-            )
-        )
-        or not window.load_panel.fixed_button.isVisible()
-    )
+    button = window.supports_button
+    assert tour.frame.geometry().contains(button.mapTo(window, button.rect().center()))
 
-    window.load_panel.fixed_button.click()
+    window.fixed_action.trigger()
+    window.condition_dialog.ok_button.click()
     tour.check()
     assert tour.step == "select_load"  # the support's faces do not count as a new pick
 
@@ -87,8 +82,11 @@ def test_the_tour_follows_what_the_user_does(window, make_bambu_3mf, tmp_path): 
     tour.check()
     assert tour.step == "load"
 
-    window.load_panel.force[2].setValue(-10)
-    window.load_panel.force_button.click()
+    window.force_action.trigger()
+    dialog = window.condition_dialog
+    dialog.vector_button.setChecked(True)
+    dialog.vector[2].setValue(-10)
+    dialog.ok_button.click()
     tour.check()
     assert tour.step == "calculate"
 

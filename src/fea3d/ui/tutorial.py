@@ -119,13 +119,13 @@ class Tutorial(QFrame):
                 lambda: w.view,
                 lambda: panel.selection.size > 0 or has(("fixed", "sliding")),
             ),
-            Step("support", lambda: panel.fixed_button, lambda: has(("fixed", "sliding"))),
+            Step("support", lambda: w.supports_button, lambda: has(("fixed", "sliding"))),
             Step(
                 "select_load",
                 lambda: w.view,
                 lambda: has(("force", "pressure")) or self._new_selection(),
             ),
-            Step("load", lambda: panel.force_button, lambda: has(("force", "pressure"))),
+            Step("load", lambda: w.loads_button, lambda: has(("force", "pressure"))),
             Step("calculate", lambda: panel.run_button, lambda: panel.job is not None),
             Step("wait", lambda: panel.progress, lambda: w.showing_results),
             Step("explore", lambda: results.field, map_changed),
@@ -181,8 +181,10 @@ class Tutorial(QFrame):
             "support": (
                 self.tr("5. Hold it there"),
                 self.tr(
-                    "Press <b>Fixed support</b>. Those faces will not move and turn blue. "
-                    "(<i>Sliding support</i> only stops them moving through the surface.)"
+                    "Press <b>Supports › Fixed</b> in the top bar. The faces you picked are "
+                    "in the dialog (click more if you want); press <b>OK</b>. They turn blue, "
+                    "with cones, and will not move. (<i>Sliding</i> only stops them moving "
+                    "through the surface.)"
                 ),
             ),
             "select_load": (
@@ -192,15 +194,17 @@ class Tutorial(QFrame):
             "load": (
                 self.tr("7. Apply the force"),
                 self.tr(
-                    "Type the force in x, y and z (for example <b>−20</b> in z pushes "
-                    "down) and press <b>Force</b>. Loaded faces turn red."
+                    "Press <b>Loads › Force</b>. Choose the direction: <b>normal to the "
+                    "faces</b> pushes into them, <b>x, y, z</b> any other (for example "
+                    "<b>−20</b> in z pushes down). Type the value and press <b>OK</b>: red "
+                    "arrows show it."
                 ),
             ),
             "calculate": (
                 self.tr("8. Calculate"),
                 self.tr(
-                    "Choose the material and the element size if you want, then press "
-                    "<b>Calculate</b>."
+                    "Choose the material and the element size in the <b>Study</b> panel if "
+                    "you want, then press <b>Calculate</b> at the top right."
                 ),
             ),
             "wait": (
@@ -221,9 +225,9 @@ class Tutorial(QFrame):
             "compare": (
                 self.tr("11. Try other orientations"),
                 self.tr(
-                    "Press <b>Back to the load case</b> and then <b>Compare 6 "
-                    "orientations</b>: the same analysis with each face of the part on "
-                    "the bed. It takes a few minutes."
+                    "Go back to <b>Prepare</b> and press <b>Compare 6 orientations</b> in "
+                    "the Study panel: the same analysis with each face of the part on the "
+                    "bed. It takes a few minutes."
                 ),
             ),
             "done": (

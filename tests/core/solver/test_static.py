@@ -186,3 +186,21 @@ def test_bad_input():
         solve_static(mesh, PLA, [fixed])
     with pytest.raises(SolverError, match="order"):
         solve_static(mesh, every(mesh, PLA), [fixed], order=3)
+
+
+def test_a_support_can_hold_only_some_axes():
+    """Holding only Ux on the end is the same as letting it slide on it (pedido do Rafael)."""
+    mesh = block()
+    end = faces(mesh, lambda x, y, z: x < 1e-9)
+    rollers = [
+        Boundary("sliding", faces(mesh, lambda x, y, z: y < 1e-9)),
+        Boundary("sliding", faces(mesh, lambda x, y, z: z < 1e-9)),
+        Boundary("force", faces(mesh, lambda x, y, z: x > 10 - 1e-9), np.array([50.0, 0, 0])),
+    ]
+    partial = solve_static(
+        mesh, every(mesh, PLA), [Boundary("fixed", end, axes=(True, False, False)), *rollers]
+    )
+    sliding = solve_static(mesh, every(mesh, PLA), [Boundary("sliding", end), *rollers])
+    np.testing.assert_allclose(partial.displacement, sliding.displacement, atol=1e-10)
+    with pytest.raises(SolverError, match="holds no axis"):
+        Boundary("fixed", end, axes=(False, False, False))

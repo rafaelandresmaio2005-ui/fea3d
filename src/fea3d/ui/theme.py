@@ -29,6 +29,7 @@ LIGHT = {
     "accent_down": "#00796b",
     "secondary": "#ff6f00",
     "error": "#d01b1b",
+    "ok": "#1a8439",
     "separator": "#eeeeee",
     "border": "#dbdbdb",
     "item_checked": "#bfe1de",
@@ -57,6 +58,7 @@ DARK = {
     "accent_down": "#00574d",
     "secondary": "#d15b00",
     "error": "#bb2a3a",
+    "ok": "#73dc67",
     "separator": "#4c4c55",
     "border": "#4a4a51",
     "item_checked": "#223c3c",
@@ -250,6 +252,27 @@ def style_sheet(c: dict[str, str]) -> str:
         background: {c["window"]}; color: {c["muted"]}; border-top: 1px solid {c["separator"]};
     }}
     QStatusBar QLabel {{ color: {c["muted"]}; }}
+
+    /* The support / load dialog over the 3D view, and the study panel */
+    QFrame#conditionDialog {{
+        background: {c["window"]}; border: 1px solid {c["border"]}; border-radius: 6px;
+    }}
+    QLabel#dialogTitle {{ color: {c["text"]}; font-weight: 600; font-size: 14px; }}
+    QFrame#facesField {{
+        background: {c["focus_bg"]}; border: 1.5px solid {c["accent"]}; border-radius: 4px;
+    }}
+    QFrame#facesField QLabel {{ color: {c["text"]}; }}
+    QFrame#facesField QToolButton {{ border: none; color: {c["muted"]}; }}
+    QPushButton#segment {{
+        background: {c["base"]}; border: 1px solid {c["border"]}; padding: 4px 8px;
+    }}
+    QPushButton#segment:checked {{
+        background: {c["item_checked"]}; border-color: {c["accent"]}; color: {c["text"]};
+    }}
+    QLabel#hint {{ color: {c["secondary"]}; }}
+    QLabel#check {{ color: {c["secondary"]}; padding: 2px 0; }}
+    QLabel#check[ok="true"] {{ color: {c["ok"]}; }}
+    QToolBar#topbar QToolButton::menu-indicator {{ image: none; width: 0; }}
 
     /* Toolbar of the 3D view */
     QFrame#viewbar {{

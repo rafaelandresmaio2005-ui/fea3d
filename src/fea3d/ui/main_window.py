@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPlainTextEdit,
     QScrollArea,
@@ -38,6 +39,7 @@ from pyvistaqt import QtInteractor
 from vtkmodules.vtkRenderingCore import vtkCellPicker
 
 from fea3d.core.geometry.surface import SurfaceMesh
+from fea3d.ui.conditions import KIND_COLOURS, KIND_ICONS, ConditionDialog
 from fea3d.ui.i18n import install_language
 from fea3d.ui.icons import icon
 from fea3d.ui.load_panel import LoadCasePanel
@@ -65,6 +67,8 @@ from fea3d.ui.tutorial import SETTINGS_KEY, Tutorial
 MARK_COLOURS = ["#cfd3d4", "#ff6f00", "#2f80ed", "#d01b1b"]
 CLICK_TOLERANCE_PX = 4
 FACE_ANGLE_DEG = 20.0
+#: Supports and loads drawn on the part.
+SYMBOL_COLOURS = {"support": "#2f80ed", "load": "#d01b1b"}
 #: Axis colours of the plate (X, Y, Z), as in the slicers.
 AXIS_COLOURS = ("#e53935", "#43a047", "#1e88e5")
 
@@ -244,6 +248,89 @@ class View3D(QWidget):
                 lighting=False,
             )
 
+    # ----- symbols of supports and loads -----
+
+    def _sample_points(self, triangles: np.ndarray, count: int = 9):
+        """Up to ``count`` well spread triangle centres of ``triangles``, with normals."""
+        faces = self.mesh.regular_faces[triangles]
+        corners = self.mesh.points[faces]
+        centres = corners.mean(axis=1)
+        normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+        areas = np.linalg.norm(normals, axis=1)
+        normals = normals / np.maximum(areas, 1e-300)[:, None]
+        chosen = [int(np.argmax(areas))]
+        distance = np.linalg.norm(centres - centres[chosen[0]], axis=1)
+        while len(chosen) < min(count, len(triangles)) and distance.max() > 0:
+            far = int(np.argmax(distance))
+            chosen.append(far)
+            distance = np.minimum(distance, np.linalg.norm(centres - centres[far], axis=1))
+        return centres[chosen], normals[chosen]
+
+    def clear_symbols(self, prefix: str = "symbol_") -> None:
+        for name in [n for n in self.plotter.actors if n.startswith(prefix)]:
+            self.plotter.remove_actor(name)
+
+    def draw_symbol(
+        self,
+        name: str,
+        kind: str,
+        triangles: np.ndarray,
+        vector: np.ndarray | None = None,
+        label: str = "",
+        render: bool = True,
+    ) -> None:
+        """Arrows for a load, cones for a fixed support, rollers for a sliding one."""
+        if self.mesh is None or len(triangles) == 0:
+            return
+        points, normals = self._sample_points(np.asarray(triangles))
+        size = 0.12 * float(np.linalg.norm(np.ptp(self.mesh.points, axis=0)))
+        options = {"pickable": False, "lighting": True, "reset_camera": False}
+        if kind in ("force", "pressure"):
+            if kind == "force":
+                if vector is None or not np.any(vector):
+                    return
+                directions = np.tile(vector / np.linalg.norm(vector), (len(points), 1))
+            else:
+                sign = (
+                    1.0 if vector is None else float(np.sign(vector @ normals.mean(axis=0)) or -1)
+                )
+                directions = sign * normals
+            tails = points - directions * size
+            cloud = pv.PolyData(tails)
+            cloud["d"] = directions
+            arrow = pv.Arrow(tip_length=0.3, tip_radius=0.09, shaft_radius=0.03)
+            glyphs = cloud.glyph(orient="d", scale=False, factor=size, geom=arrow)
+            self.plotter.add_mesh(glyphs, color=SYMBOL_COLOURS["load"], name=name, **options)
+            if label:
+                self.plotter.add_point_labels(
+                    tails[:1],
+                    [label],
+                    name=f"{name}_label",
+                    font_size=12,
+                    text_color=SYMBOL_COLOURS["load"],
+                    shape_opacity=0.0,
+                    show_points=False,
+                    always_visible=True,
+                    pickable=False,
+                    reset_camera=False,
+                )
+        elif kind == "fixed":
+            cloud = pv.PolyData(points)
+            cloud["d"] = -normals
+            cone = pv.Cone(center=(-0.5, 0, 0), direction=(1, 0, 0), height=1, radius=0.45)
+            glyphs = cloud.glyph(orient="d", scale=False, factor=0.35 * size, geom=cone)
+            self.plotter.add_mesh(glyphs, color=SYMBOL_COLOURS["support"], name=name, **options)
+        else:
+            radius = 0.1 * size
+            spheres = pv.PolyData(points + normals * radius).glyph(
+                scale=False,
+                factor=radius,
+                geom=pv.Sphere(radius=1, theta_resolution=12, phi_resolution=12),
+            )
+            self.plotter.add_mesh(spheres, color=SYMBOL_COLOURS["support"], name=name, **options)
+        if render:
+            self.plotter.render()
+
     def set_marks(self, marks: np.ndarray) -> None:
         """Per triangle: 0 part, 1 selected, 2 support, 3 load."""
         if self.mesh is not None:
@@ -342,7 +429,12 @@ class MainWindow(QMainWindow):
             QtAds.DockWidgetArea.LeftDockWidgetArea, self.project_dock, central
         )
         self.load_panel = LoadCasePanel()
-        self.load_panel.items_changed.connect(self._refresh_marks)
+        self.load_panel.items_changed.connect(self._conditions_changed)
+        self.load_panel.edit_requested.connect(self.edit_condition)
+        self.load_panel.highlighted.connect(lambda _: self._refresh_marks())
+        self.condition_dialog = ConditionDialog(self.load_panel, self)
+        self.condition_dialog.preview_changed.connect(self._draw_preview)
+        self.condition_dialog.closed.connect(self._condition_closed)
         self.properties_dock = self._dock("properties", self.load_panel)
         self.surface: SurfaceMesh | None = None
         self.face_seeds: list[int] = []
@@ -451,6 +543,33 @@ class MainWindow(QMainWindow):
             bar.addWidget(tab)
         spacer = QWidget()
         spacer.setSizePolicy(spacer.sizePolicy().Policy.Expanding, spacer.sizePolicy().Policy.Fixed)
+        bar.addWidget(self._gap(18))
+        # Supports and loads, as in CAD simulation tools: a menu each, then a dialog.
+        self.supports_button = QToolButton()
+        self.loads_button = QToolButton()
+        self.fixed_action = QAction(self)
+        self.sliding_action = QAction(self)
+        self.force_action = QAction(self)
+        self.pressure_action = QAction(self)
+        for button, actions, glyph in (
+            (self.supports_button, (self.fixed_action, self.sliding_action), "anchor"),
+            (self.loads_button, (self.force_action, self.pressure_action), "arrow"),
+        ):
+            menu = QMenu(button)
+            menu.addActions(list(actions))
+            button.setMenu(menu)
+            button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            button.setIcon(icon(glyph, "#e8eaea", "#7c8486"))
+            bar.addWidget(button)
+        for action, kind in (
+            (self.fixed_action, "fixed"),
+            (self.sliding_action, "sliding"),
+            (self.force_action, "force"),
+            (self.pressure_action, "pressure"),
+        ):
+            action.triggered.connect(lambda _=False, k=kind: self.new_condition(k))
+            action.setIcon(icon(KIND_ICONS[kind], KIND_COLOURS[kind]))
         bar.addWidget(spacer)
         run = self.load_panel.run_button
         run.setObjectName("primary")
@@ -468,6 +587,8 @@ class MainWindow(QMainWindow):
         self.results_tab.setEnabled(self.results_panel.grid is not None)
         self.prepare_tab.setChecked(not self.showing_results)
         self.results_tab.setChecked(self.showing_results)
+        for button in (self.supports_button, self.loads_button):
+            button.setEnabled(not self.showing_results and self.surface is not None)
 
     def retranslate(self) -> None:
         self.setWindowTitle(self.tr("FEA3D"))
@@ -477,7 +598,13 @@ class MainWindow(QMainWindow):
         self.preferences_button.setToolTip(self.tr("Preferences…"))
         self.view_dock.setWindowTitle(self.tr("3D view"))
         self.project_dock.setWindowTitle(self.tr("Project"))
-        self.properties_dock.setWindowTitle(self.tr("Load case"))
+        self.properties_dock.setWindowTitle(self.tr("Study"))
+        self.supports_button.setText(self.tr("Supports"))
+        self.loads_button.setText(self.tr("Loads"))
+        self.fixed_action.setText(self.tr("Fixed"))
+        self.sliding_action.setText(self.tr("Sliding"))
+        self.force_action.setText(self.tr("Force"))
+        self.pressure_action.setText(self.tr("Pressure"))
         self.log_dock.setWindowTitle(self.tr("Log"))
         self.results_dock.setWindowTitle(self.tr("Results"))
         self.file_menu.setTitle(self.tr("&File"))
@@ -503,6 +630,20 @@ class MainWindow(QMainWindow):
         super().resizeEvent(event)
         if self.tutorial.active:
             self.tutorial.place()
+        self._place_dialog()
+
+    def moveEvent(self, event) -> None:
+        super().moveEvent(event)
+        self._place_dialog()
+
+    def keyPressEvent(self, event) -> None:
+        if self.condition_dialog.active and event.key() == Qt.Key.Key_Escape:
+            self.condition_dialog.cancel()
+            return
+        if self.condition_dialog.active and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self.condition_dialog.accept()
+            return
+        super().keyPressEvent(event)
 
     def changeEvent(self, event) -> None:
         if event.type() == QEvent.Type.LanguageChange:
@@ -584,8 +725,12 @@ class MainWindow(QMainWindow):
         self.surface = SurfaceMesh(mesh)
         self.view.show_surface(mesh.vertices, mesh.faces)
         self.face_seeds, self.face_regions = [], []
+        if self.condition_dialog.active:
+            self.condition_dialog.cancel()
+        self.load_panel.surface = mesh
         self.load_panel.set_object(self.model.path, obj.id)
-        self._refresh_marks()
+        self._conditions_changed()
+        self._sync_tabs()
 
     def open_results(self, folder: str) -> None:
         """Show the results of a finished analysis."""
@@ -609,7 +754,10 @@ class MainWindow(QMainWindow):
         if self.results_panel.grid is None:
             self._sync_tabs()
             return
+        if self.condition_dialog.active:
+            self.condition_dialog.cancel()
         self.showing_results = True
+        self.view.clear_symbols()
         self.results_dock.toggleView(True)
         self.results_dock.raise_()
         self.results_panel.update_view()
@@ -630,7 +778,71 @@ class MainWindow(QMainWindow):
         if obj is not None:
             mesh = obj.mesh()
             self.view.show_surface(mesh.vertices, mesh.faces)
-            self._refresh_marks()
+            self._conditions_changed()
+
+    # ----- supports and loads -----
+
+    def new_condition(self, kind: str) -> None:
+        """Open the dialog for a new support or load (on the faces already picked)."""
+        if self.surface is None:
+            return
+        if self.showing_results:
+            self.show_model()
+        self.load_panel.tree.setCurrentItem(None)
+        self.condition_dialog.start(kind)
+        self._place_dialog()
+
+    def edit_condition(self, item) -> None:
+        """Open the dialog on ``item``, with its faces picked."""
+        if self.surface is None:
+            return
+        if self.showing_results:
+            self.show_model()
+        self.face_seeds = [int(item.triangles[0])] if len(item.triangles) else []
+        self.face_regions = [np.asarray(item.triangles)]
+        self._selection_changed()
+        self.condition_dialog.edit(item)
+        self._place_dialog()
+
+    def _place_dialog(self) -> None:
+        dialog = getattr(self, "condition_dialog", None)
+        if dialog is None or not dialog.active:
+            return
+        corner = self.view.mapToGlobal(self.view.rect().topRight())
+        dialog.move(corner.x() - dialog.width() - 12, corner.y() + 44)
+        dialog.raise_()
+
+    def _condition_closed(self, _changed: bool) -> None:
+        self.clear_selection()
+        self._conditions_changed()
+
+    def _draw_preview(self) -> None:
+        self.view.clear_symbols("preview_")
+        dialog = self.condition_dialog
+        if dialog.active and self.surface is not None:
+            self.view.draw_symbol(
+                "preview_symbol", dialog.kind, self.load_panel.selection, dialog.preview_vector()
+            )
+
+    def _conditions_changed(self) -> None:
+        """Supports or loads changed: colours and symbols on the part."""
+        self._refresh_marks()
+        if self.surface is None or self.showing_results:
+            return
+        self.view.clear_symbols()
+        panel = self.load_panel
+        for item in panel.active_items():
+            vector = None
+            if item.kind == "force":
+                vector = np.array(item.value, dtype=float)
+            elif item.kind == "pressure":
+                vector = -float(item.value) * panel.faces_normal(item.triangles)
+            label = panel.describe(item) if not item.is_support else ""
+            self.view.draw_symbol(
+                f"symbol_{item.uid}", item.kind, item.triangles, vector, label, render=False
+            )
+        self._draw_preview()
+        self.view.plotter.render()
 
     def pick_triangle(self, triangle: int, add: bool = False) -> None:
         """Select the face around ``triangle``; with ``add``, add or remove it. While the
@@ -665,10 +877,14 @@ class MainWindow(QMainWindow):
         area = self.surface.describe(triangles).area if triangles.size else 0.0
         self.load_panel.set_selection(triangles, area)
         self._refresh_marks()
+        if self.condition_dialog.active:
+            self.condition_dialog.refresh()
+            self._draw_preview()
 
     def _refresh_marks(self) -> None:
         if self.surface is not None:
-            self.view.set_marks(self.load_panel.marks(self.surface.n_triangles))
+            highlight = None if self.condition_dialog.active else self.load_panel.current_item()
+            self.view.set_marks(self.load_panel.marks(self.surface.n_triangles, highlight))
 
     def _about(self) -> None:
         QMessageBox.about(
@@ -678,6 +894,7 @@ class MainWindow(QMainWindow):
         )
 
     def closeEvent(self, event) -> None:
+        self.condition_dialog.close()
         self.settings.setValue("layout", self.docks.saveState())
         self.settings.sync()
         self.view.plotter.close()

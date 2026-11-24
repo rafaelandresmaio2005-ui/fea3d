@@ -144,7 +144,7 @@ A versão de referência da especificação é a online, editável: https://clau
   - Os ícones são desenhos próprios (`src/fea3d/ui/icons.py`); ver "Aspeto ao estilo dos slicers" abaixo.
   - **Falta o Rafael correr a app no Mac e dizer o que vê.**
 
-- **Cargas e apoios (pedido 18):** no painel "Caso de carga" da janela:
+- **Cargas e apoios (pedido 18; a forma de os definir mudou a 24 nov. 2026, ver abaixo):** no painel "Caso de carga" da janela:
   - um clique numa face da peça seleciona-a toda; Shift+clique junta ou tira faces;
   - as faces selecionadas viram apoio encastrado ou deslizante, força (3 componentes) ou pressão, nas unidades das preferências; na peça, os apoios ficam a azul e as cargas a vermelho;
   - escolhe-se o material e o tamanho dos elementos;
@@ -192,6 +192,14 @@ A versão de referência da especificação é a online, editável: https://clau
   - Barra de topo escura com abrir, preferências, os separadores **Preparar / Resultados** e o botão **Calcular** arredondado à direita.
   - Vista 3D com a peça sobre uma placa de impressão (grelha de 10 mm, eixos X/Y/Z no canto) e uma barra de vistas: isométrica, cima, frente, lado, enquadrar e limpar a seleção.
   - Só o aspeto é inspirado no Orca: nenhum código nem ícone dele (AGPL) foi copiado.
+
+- **Apoios e cargas ao estilo do Fusion 360 (pedido do Rafael, 24 nov. 2026):**
+  - Na barra de cima, **Apoios ▾** (Encastrado, Deslizante) e **Cargas ▾** (Força, Pressão) abrem um diálogo sobre a vista 3D: primeiro as faces (clicar na peça; as já escolhidas entram logo), depois os valores, e **OK** ou **Cancelar** (Esc e Enter também).
+  - Encastrado: escolhe-se que deslocamentos ficam presos (Ux, Uy, Uz; os três encastram). Os solvers N1 e N2 e a comparação de orientações respeitam os eixos.
+  - Força: **normal às faces** (empurra para dentro; **Inverter** puxa) ou um vetor **x, y, z**, e o valor. Pressão: valor normal às faces.
+  - Na peça: setas vermelhas com o valor nas cargas, cones azuis nos encastrados e roletes nos deslizantes; enquanto o diálogo está aberto mostra-se a pré-visualização.
+  - O painel **Estudo** tem a árvore Material, Apoios, Cargas: duplo clique volta a abrir o diálogo; o botão direito tem Editar, Suprimir e Apagar. Por baixo diz o que falta para calcular ("Falta um apoio", "Força 1 é zero") ou "Pronto para calcular".
+  - Só a forma de trabalhar segue o Fusion 360; o aspeto e os ícones são do FEA3D.
 
 - **Leitor de G-code (pedido 21):**
   - `fea3d.core.slicer.gcode_reader` lê o G-code linha a linha (de um .gcode ou de uma placa de um .gcode.3mf, sem extrair o zip) e devolve cada segmento que extrude, em arrays numpy: início e fim, tipo de linha, largura, altura da camada, camada, ferramenta, filamento, velocidade, temperaturas do bico, da mesa e da câmara, e ventoinha da peça.

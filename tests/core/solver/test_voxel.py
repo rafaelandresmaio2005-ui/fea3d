@@ -169,3 +169,25 @@ def test_n2_agrees_with_n1_on_a_simple_part():
         # Measured 24 Nov 2026: bending -0.57 %, pulling +0.44 %.
         assert abs(row.difference) < 0.02, row
         assert row.voxels == 60 * 12 * 15
+
+
+def test_a_support_can_hold_only_some_axes():
+    grid = block()
+    mesh = hex_mesh(grid)
+    faces = outer_faces(mesh)
+    stiffness = voxel_stiffness(grid, mesh, stiffness_matrix(BEAD))
+    x = faces.centres[:, 0]
+    start = side(faces, 0, -1)
+    start = start[x[start] < 1e-9]
+    end = side(faces, 0, 1)
+    end = end[x[end] > 9.99]
+    rollers = [
+        Boundary("sliding", side(faces, 1, -1)),
+        Boundary("sliding", side(faces, 2, -1)),
+        Boundary("force", end, np.array([40.0, 0, 0])),
+    ]
+    partial = solve_voxels(
+        mesh, stiffness, faces, [Boundary("fixed", start, axes=(True, False, False)), *rollers]
+    )
+    sliding = solve_voxels(mesh, stiffness, faces, [Boundary("sliding", start), *rollers])
+    np.testing.assert_allclose(partial.displacement, sliding.displacement, atol=1e-10)

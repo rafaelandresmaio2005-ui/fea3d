@@ -335,7 +335,10 @@ def solve_voxels(
         facets = np.asarray(boundary.facets)
         quads = faces.nodes[facets]
         if boundary.kind == "fixed":
-            held[quads.ravel()] = True
+            nodes = np.unique(quads)
+            for axis in range(3):
+                if boundary.axes[axis]:
+                    held[nodes, axis] = True
         elif boundary.kind == "sliding":
             axis = np.argmax(np.abs(faces.normals[facets]), axis=1)
             held[quads.ravel(), np.repeat(axis, 4)] = True

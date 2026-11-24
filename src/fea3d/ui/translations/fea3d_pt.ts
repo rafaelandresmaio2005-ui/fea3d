@@ -4,6 +4,34 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>Study</source>
+        <translation>Estudo</translation>
+    </message>
+    <message>
+        <source>Supports</source>
+        <translation>Apoios</translation>
+    </message>
+    <message>
+        <source>Loads</source>
+        <translation>Cargas</translation>
+    </message>
+    <message>
+        <source>Fixed</source>
+        <translation>Encastrado</translation>
+    </message>
+    <message>
+        <source>Sliding</source>
+        <translation>Deslizante</translation>
+    </message>
+    <message>
+        <source>Force</source>
+        <translation>Força</translation>
+    </message>
+    <message>
+        <source>Pressure</source>
+        <translation>Pressão</translation>
+    </message>
+    <message>
         <source>Prepare</source>
         <translation>Preparar</translation>
     </message>
@@ -149,6 +177,62 @@
 </context>
 <context>
     <name>LoadCasePanel</name>
+    <message>
+        <source>Material: {0}</source>
+        <translation>Material: {0}</translation>
+    </message>
+    <message>
+        <source>Supports</source>
+        <translation>Apoios</translation>
+    </message>
+    <message>
+        <source>Loads</source>
+        <translation>Cargas</translation>
+    </message>
+    <message>
+        <source>(suppressed)</source>
+        <translation>(suprimido)</translation>
+    </message>
+    <message>
+        <source>{0} normal</source>
+        <translation>{0} normal</translation>
+    </message>
+    <message>
+        <source>Edit…</source>
+        <translation>Editar…</translation>
+    </message>
+    <message>
+        <source>Unsuppress</source>
+        <translation>Repor</translation>
+    </message>
+    <message>
+        <source>Suppress</source>
+        <translation>Suprimir</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Apagar</translation>
+    </message>
+    <message>
+        <source>Open a project and choose a part.</source>
+        <translation>Abra um projeto e escolha uma peça.</translation>
+    </message>
+    <message>
+        <source>Add a support: Supports in the top bar.</source>
+        <translation>Falta um apoio: Apoios na barra de cima.</translation>
+    </message>
+    <message>
+        <source>Add a load: Loads in the top bar.</source>
+        <translation>Falta uma carga: Cargas na barra de cima.</translation>
+    </message>
+    <message>
+        <source>{0} is zero.</source>
+        <translation>{0} é zero.</translation>
+    </message>
+    <message>
+        <source>Ready to calculate.</source>
+        <translation>Pronto para calcular.</translation>
+    </message>
     <message>
         <source>Compare 6 orientations</source>
         <translation>Comparar 6 orientações</translation>
@@ -433,6 +517,22 @@ Deslocamento {3}
 <context>
     <name>Tutorial</name>
     <message>
+        <source>Press &lt;b&gt;Supports › Fixed&lt;/b&gt; in the top bar. The faces you picked are in the dialog (click more if you want); press &lt;b&gt;OK&lt;/b&gt;. They turn blue, with cones, and will not move. (&lt;i&gt;Sliding&lt;/i&gt; only stops them moving through the surface.)</source>
+        <translation>Carregue em &lt;b&gt;Apoios › Encastrado&lt;/b&gt; na barra de cima. As faces escolhidas aparecem no diálogo (clique em mais, se quiser); carregue em &lt;b&gt;OK&lt;/b&gt;. Ficam azuis, com cones, e não se movem. (&lt;i&gt;Deslizante&lt;/i&gt; só as impede de atravessar a superfície.)</translation>
+    </message>
+    <message>
+        <source>Press &lt;b&gt;Loads › Force&lt;/b&gt;. Choose the direction: &lt;b&gt;normal to the faces&lt;/b&gt; pushes into them, &lt;b&gt;x, y, z&lt;/b&gt; any other (for example &lt;b&gt;−20&lt;/b&gt; in z pushes down). Type the value and press &lt;b&gt;OK&lt;/b&gt;: red arrows show it.</source>
+        <translation>Carregue em &lt;b&gt;Cargas › Força&lt;/b&gt;. Escolha a direção: &lt;b&gt;normal às faces&lt;/b&gt; empurra-as para dentro, &lt;b&gt;x, y, z&lt;/b&gt; qualquer outra (por exemplo &lt;b&gt;−20&lt;/b&gt; em z empurra para baixo). Escreva o valor e carregue em &lt;b&gt;OK&lt;/b&gt;: setas vermelhas mostram a força.</translation>
+    </message>
+    <message>
+        <source>Choose the material and the element size in the &lt;b&gt;Study&lt;/b&gt; panel if you want, then press &lt;b&gt;Calculate&lt;/b&gt; at the top right.</source>
+        <translation>Escolha o material e o tamanho dos elementos no painel &lt;b&gt;Estudo&lt;/b&gt;, se quiser, e carregue em &lt;b&gt;Calcular&lt;/b&gt;, em cima à direita.</translation>
+    </message>
+    <message>
+        <source>Go back to &lt;b&gt;Prepare&lt;/b&gt; and press &lt;b&gt;Compare 6 orientations&lt;/b&gt; in the Study panel: the same analysis with each face of the part on the bed. It takes a few minutes.</source>
+        <translation>Volte a &lt;b&gt;Preparar&lt;/b&gt; e carregue em &lt;b&gt;Comparar 6 orientações&lt;/b&gt; no painel Estudo: a mesma análise com cada face da peça na mesa. Demora alguns minutos.</translation>
+    </message>
+    <message>
         <source>Welcome to FEA3D</source>
         <translation>Bem-vindo ao FEA3D</translation>
     </message>
@@ -582,6 +682,81 @@ Deslocamento {3}
     <message>
         <source>Drag to turn · scroll to zoom · Shift+click adds faces</source>
         <translation>Arrastar roda · scroll faz zoom · Shift+clique junta faces</translation>
+    </message>
+</context>
+<context>
+    <name>ConditionDialog</name>
+    <message>
+        <source>Faces</source>
+        <translation>Faces</translation>
+    </message>
+    <message>
+        <source>Hold</source>
+        <translation>Prender</translation>
+    </message>
+    <message>
+        <source>The faces cannot move through themselves, but can slide along them.</source>
+        <translation>As faces não podem atravessar-se a si mesmas, mas podem deslizar ao longo delas.</translation>
+    </message>
+    <message>
+        <source>Direction</source>
+        <translation>Direção</translation>
+    </message>
+    <message>
+        <source>Normal to the faces</source>
+        <translation>Normal às faces</translation>
+    </message>
+    <message>
+        <source>x, y, z</source>
+        <translation>x, y, z</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>Valor</translation>
+    </message>
+    <message>
+        <source>Flip</source>
+        <translation>Inverter</translation>
+    </message>
+    <message>
+        <source>Pull instead of push</source>
+        <translation>Puxar em vez de empurrar</translation>
+    </message>
+    <message>
+        <source>Clear the faces</source>
+        <translation>Limpar as faces</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Edit {0}</source>
+        <translation>Editar {0}</translation>
+    </message>
+    <message>
+        <source>{0} triangles picked</source>
+        <translation>{0} triângulos escolhidos</translation>
+    </message>
+    <message>
+        <source>Click faces of the part</source>
+        <translation>Clique em faces da peça</translation>
+    </message>
+    <message>
+        <source>Pick at least one face.</source>
+        <translation>Escolha pelo menos uma face.</translation>
+    </message>
+    <message>
+        <source>Hold at least one axis.</source>
+        <translation>Prenda pelo menos um eixo.</translation>
+    </message>
+    <message>
+        <source>Type a value.</source>
+        <translation>Escreva um valor.</translation>
     </message>
 </context>
 </TS>

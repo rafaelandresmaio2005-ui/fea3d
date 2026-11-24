@@ -213,7 +213,17 @@ def _turned_load_case(load_case: LoadCase, R: np.ndarray) -> LoadCase:
             turned = R @ np.array(load.force, dtype=float)
             load = load.model_copy(update={"force": tuple(float(f) for f in turned)})
         loads.append(load)
-    return load_case.model_copy(update={"loads": tuple(loads)})
+    supports = []
+    for support in load_case.supports:
+        if support.type == "fixed" and not all(support.axes):
+            # The orientations are quarter turns: each part axis lands on a global one.
+            axes = [False, False, False]
+            for a in range(3):
+                if support.axes[a]:
+                    axes[int(np.argmax(np.abs(R[:, a])))] = True
+            support = support.model_copy(update={"axes": tuple(axes)})
+        supports.append(support)
+    return load_case.model_copy(update={"loads": tuple(loads), "supports": tuple(supports)})
 
 
 def _write_fields(path: Path, tetmesh, result, safety) -> None:
