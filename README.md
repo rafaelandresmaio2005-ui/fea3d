@@ -216,7 +216,19 @@ A versão de referência da especificação é a online, editável: https://clau
   - Cada voxel guarda o volume e a fração de material, a massa, a direção do cordão na camada, a coerência (1 = cordões todos paralelos, 0 = cruzados por igual) e o tipo de linha com mais volume.
   - Só se guardam os voxels com material, e o G-code é tratado em blocos: a memória segue o tamanho da peça, não da caixa à volta.
   - `fea3d-voxels placa.gcode.3mf [--size 0.5] [--layers 1] [--exclude Custom] [--vtu voxels.vtu]` mostra o resumo e pode guardar os voxels para o ParaView.
-  - Na placa da P2S (travel_case): 537 mil voxels em 1,1 s, com 24,196 g; o Bambu Studio diz 24,20 g (−0,01 %, o arredondamento dele). O enchimento sólido fica com fração 0,99 e as paredes exteriores com 0,98. As pontes (bridges) passam de 1 (1,20), porque o cordão de ponte é redondo e mais alto do que a camada.
+  - As pontas das linhas que chegam a um bordo em ângulo deixam uma orla de voxels quase vazios fora da peça: um voxel com menos de um quarto de plástico passa-o ao vizinho mais cheio da mesma camada (a massa não muda).
+  - Na placa da P2S (travel_case): 523 mil voxels em cerca de 7 s, com 24,196 g; o Bambu Studio diz 24,20 g (−0,01 %, o arredondamento dele). As pontes (bridges) passam de 1 (1,20), porque o cordão de ponte é redondo e mais alto do que a camada.
+
+- **Solver N2 (1): hexaedros por voxel (pedido 24):**
+  - `fea3d.core.solver.voxel` faz um hexaedro de 8 nós por voxel com plástico, da largura do voxel e da altura da camada: a malha segue as camadas e cada elemento tem a direção dos seus cordões.
+  - Material de cada elemento: o do cordão rodado para a direção do voxel; onde os cordões não concordam (coerência c < 1), a mistura c·C(direção) + (1 − c)·média no plano; vezes a fração de plástico, até 1,5.
+  - A fração passa de 1 sobretudo por plástico que a grelha "emprestou" ao vizinho: numa camada maciça varia uns % de voxel para voxel em torno de 1. Cortá-la em 1 deixava uma barra maciça 4 % mais mole; com 1,5 a média mantém-se.
+  - Como todos os elementos são caixas, a matriz de cada um é Σ C_ab·P_ab(altura), com P calculado uma vez por altura; a montagem é feita por blocos.
+  - Apoios e cargas nas faces exteriores dos voxels, escolhidas a partir das faces da peça como no N1. As faces são alinhadas com os eixos, por isso um apoio deslizante segura a componente normal de cada face.
+  - Pedaços soltos (alguns voxels que não tocam o resto) que os apoios não seguram ficam parados, com aviso; se for a peça principal, o cálculo para e diz que movimentos ficam livres.
+  - **Verificação (critério do pedido):** uma barra maciça de 30 × 6 × 3 mm, "impressa" a 45°/135° em 15 camadas a partir do seu G-code, encastrada numa ponta. Deslocamento da ponta, N2 contra N1 (tetraedros P2 com o material cruzado): flexão −0,57 %, tração +0,44 %. Com voxels ideais (fração 1 em todo o lado) o solver dá a tração exata.
+  - `python -m fea3d.core.verification` mostra esta comparação junto das outras; `python -m fea3d.core.verification.n2_beam` só esta.
+  - Ainda não liga ao pipeline nem à interface, nem resolve peças reais inteiras: a placa da P2S teria ~500 mil elementos e 1,5 milhões de incógnitas, o que é o pedido 25 (escala).
 
 ## Instalar o ambiente
 

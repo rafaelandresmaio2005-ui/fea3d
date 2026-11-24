@@ -189,7 +189,7 @@ def test_voxels_weigh_what_the_slicer_says():
     """Pedido 23's criterion, on the real P2S print: 24.20 g in Bambu Studio."""
     toolpath = read_toolpath_file(SAMPLE, plate=1)
     grid = voxelize(toolpath, size=0.5)
-    # Measured 23 Nov 2026: 537 387 voxels, 24.196 g (the slicer rounds to 0.01 g).
+    # Measured 24 Nov 2026: 523 009 voxels, 24.196 g (the slicer rounds to 0.01 g).
     assert grid.total_mass() == pytest.approx(toolpath.declared["filament_g"], abs=0.006)
     assert grid.shape[2] == 80
     solid = grid.feature == grid.feature_names.index("Internal solid infill")

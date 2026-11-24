@@ -10,7 +10,10 @@ bead is laid into a grid of voxels:
 
 Each segment's plastic volume (its filament times the filament's cross-section) is
 spread along its length, and across its width when the line is wider than half a voxel,
-in small samples; each sample adds its volume to the voxel it falls in. So the volume,
+in small samples (6 per voxel side, along and across); each sample adds its volume to
+the voxel it falls in. The ends of lines that meet an edge at an angle leave a frayed
+edge of nearly empty voxels outside the part: a voxel with less than a quarter of
+plastic hands it to its fullest neighbour in the layer. So the volume,
 and the mass with each filament's density, is kept exactly: the criterion of the
 pedido is that the voxels weigh what the slicer says the print weighs.
 
@@ -37,7 +40,11 @@ from fea3d.core.slicer.gcode_reader import Toolpath, read_toolpath_file
 
 DEFAULT_SIZE = 0.5  # mm
 #: Samples per voxel side along a line.
-SAMPLES_PER_VOXEL = 4
+SAMPLES_PER_VOXEL = 6
+#: A voxel with less plastic than this (fraction) hands it to its fullest neighbour in the
+#: layer, if that one has at least FRINGE_INTO: the frayed edge the bead ends leave.
+FRINGE = 0.25
+FRINGE_INTO = 0.5
 CHUNK_SEGMENTS = 100_000
 
 
@@ -162,8 +169,13 @@ def voxelize(
     layers_per_voxel: int = 1,
     mask: np.ndarray | None = None,
     densities: Sequence[float] | None = None,
+    fringe: float = FRINGE,
 ) -> VoxelGrid:
-    """Lay the plastic of ``toolpath`` (the segments in ``mask``, default all) in voxels."""
+    """Lay the plastic of ``toolpath`` (the segments in ``mask``, default all) in voxels.
+
+    Voxels with less than ``fringe`` of plastic give it to their fullest neighbour in the
+    same layer (0 keeps every voxel as laid).
+    """
     if size <= 0 or layers_per_voxel < 1:
         raise ValueError("the voxel size and the layers per voxel must be positive")
     select = np.ones(len(toolpath), bool) if mask is None else np.asarray(mask, bool)
@@ -191,6 +203,8 @@ def voxelize(
     sums = np.zeros((len(voxel), values.shape[1]))
     for column in range(values.shape[1]):
         sums[:, column] = np.bincount(inverse, weights=values[:, column], minlength=len(voxel))
+    if fringe > 0:
+        voxel, sums = _absorb_fringe(voxel, sums, size, z_bounds, fringe)
     volume, mass, txx, txy, tyy = sums.T
 
     # The line type with most volume in each voxel.
@@ -200,7 +214,9 @@ def voxelize(
     pair_volume = np.bincount(pair_inverse, weights=fvolume, minlength=len(pair))
     order = np.lexsort((-pair_volume, pair // n_features))
     first = np.r_[True, np.diff(pair[order] // n_features) != 0]
-    feature = (pair[order][first] % n_features).astype(np.uint16)
+    top_voxel = pair[order][first] // n_features
+    top_feature = (pair[order][first] % n_features).astype(np.uint16)
+    feature = top_feature[np.searchsorted(top_voxel, voxel)]
 
     k, rest = np.divmod(voxel, 1 << 42)
     i, j = np.divmod(rest, 1 << 21)
@@ -223,6 +239,33 @@ def voxelize(
     )
 
 
+_NEIGHBOURS = [(di, dj) for di in (-1, 0, 1) for dj in (-1, 0, 1) if (di, dj) != (0, 0)]
+
+
+def _absorb_fringe(voxel, sums, size, z_bounds, fringe):
+    """Hand the plastic of nearly empty voxels to their fullest neighbour in the layer."""
+    k = voxel >> 42
+    cell = size * size * np.diff(z_bounds)[k]
+    fraction = sums[:, 0] / cell
+    weak = np.flatnonzero(fraction < fringe)
+    if not len(weak):
+        return voxel, sums
+    best = np.full(len(weak), -1)
+    best_fraction = np.zeros(len(weak))
+    for di, dj in _NEIGHBOURS:
+        other = voxel[weak] + (di << 21) + dj
+        at = np.clip(np.searchsorted(voxel, other), 0, len(voxel) - 1)
+        found = voxel[at] == other
+        better = found & (fraction[at] > best_fraction)
+        best[better], best_fraction[better] = at[better], fraction[at][better]
+    give = (best >= 0) & (best_fraction >= FRINGE_INTO)
+    sums = sums.copy()
+    np.add.at(sums, best[give], sums[weak[give]])
+    keep = np.ones(len(voxel), bool)
+    keep[weak[give]] = False
+    return voxel[keep], sums[keep]
+
+
 def _chunk(toolpath, rows, size, origin, z_bounds, areas, density, width):
     """Samples of some segments, already summed per voxel."""
     starts = toolpath.starts[rows].astype(float)
@@ -238,7 +281,7 @@ def _chunk(toolpath, rows, size, origin, z_bounds, areas, density, width):
 
     step = size / SAMPLES_PER_VOXEL
     along = np.maximum(np.ceil(length / step).astype(np.int64), 1)
-    across = np.maximum(np.ceil(width / (2 * step)).astype(np.int64), 1)
+    across = np.maximum(np.ceil(width / step).astype(np.int64), 1)
     counts = along * across
     owner = np.repeat(np.arange(len(rows)), counts)
     local = np.arange(counts.sum()) - np.repeat(np.cumsum(counts) - counts, counts)

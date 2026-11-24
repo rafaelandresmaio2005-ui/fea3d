@@ -8,6 +8,7 @@ from fea3d.core.verification.cantilever import (
     static_solver_tip_deflection,
 )
 from fea3d.core.verification.cases import Comparison, plate_with_hole, thick_cylinder
+from fea3d.core.verification.n2_beam import compare as n2_against_n1
 
 
 def main() -> None:
@@ -21,6 +22,10 @@ def main() -> None:
         ),
         plate_with_hole(),
         *thick_cylinder(),
+        *(
+            Comparison("N2 bar against N1", f"tip, {row.load} (mm)", row.n2, row.n1)
+            for row in n2_against_n1()
+        ),
     ]
     print(f"{'case':24s} {'quantity':34s} {'computed':>11s} {'expected':>11s} {'error':>7s}")
     for c in comparisons:
