@@ -288,6 +288,66 @@ def style_sheet(c: dict[str, str]) -> str:
     }}
     QFrame#viewbar QLabel {{ color: {c["muted"]}; }}
 
+    /* Side panel in boxes (Material, Study, Mesh and solver), as the slicers' sidebar */
+    QFrame#settingsBox {{
+        background: {c["base"]}; border: 1px solid {c["separator"]}; border-radius: 6px;
+    }}
+    QFrame#boxHeader {{
+        background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+            stop:0 {c["title_top"]}, stop:1 {c["title_bottom"]});
+        border: none; border-bottom: 1px solid {c["separator"]};
+        border-top-left-radius: 6px; border-top-right-radius: 6px;
+    }}
+    QLabel#boxTitle {{ color: {c["text"]}; font-weight: 600; }}
+    QLabel#muted {{ color: {c["muted"]}; }}
+    QLabel#parameter {{ color: {c["label"]}; }}
+    QLabel#parameter[modified="true"] {{ color: {c["secondary"]}; }}
+    QToolButton#reset {{ border: none; padding: 0; }}
+    ParameterRow[found="true"] {{ background: {c["focus_bg"]}; border-radius: 3px; }}
+    QCheckBox#switch {{ color: {c["muted"]}; spacing: 6px; }}
+    QCheckBox#switch::indicator {{
+        width: 26px; height: 14px; border-radius: 7px; border: none;
+        background: {c["button"]}; image: none;
+    }}
+    QCheckBox#switch::indicator:checked {{ background: {c["accent"]}; image: none; }}
+    QLineEdit#search {{ border-radius: 12px; padding: 3px 8px; }}
+
+    /* Notices in the corner of the 3D view */
+    QFrame#notice {{
+        background: {c["window"]}; border: 1px solid {c["border"]};
+        border-left: 3px solid {LIGHT["accent"]}; border-radius: 4px;
+    }}
+    QFrame#notice[level="warning"] {{ border-left-color: {LIGHT["secondary"]}; }}
+    QFrame#notice[level="error"] {{ border-left-color: {LIGHT["error"]}; }}
+    QLabel#noticeText {{ color: {c["text"]}; }}
+
+    /* Results: legend (top left) and height slider (right), over the 3D view */
+    QFrame#legend, QFrame#heightSlider {{
+        background: {c["window"]}; border: 1px solid {c["border"]}; border-radius: 6px;
+    }}
+    QLabel#legendSummary {{ color: {c["label"]}; }}
+    QSlider::groove:vertical {{ width: 4px; background: {c["button"]}; border-radius: 2px; }}
+    QSlider::add-page:vertical {{ background: {c["accent"]}; border-radius: 2px; }}
+    QSlider::handle:vertical {{
+        height: 14px; margin: 0 -6px; border-radius: 7px; background: {c["window"]};
+        border: 2px solid {c["accent"]};
+    }}
+
+    /* Home tab */
+    QWidget#home {{ background: {c["window"]}; }}
+    QLabel#homeTitle {{ color: {c["text"]}; font-size: 26px; font-weight: 700; }}
+    QFrame#homeLine {{ background: {c["separator"]}; border: none; }}
+    QListWidget#recent::item {{ padding: 8px 6px; }}
+    QPushButton#link {{
+        background: transparent; color: {c["accent_hover"]}; padding: 0 4px; border: none;
+    }}
+    QPushButton#link:hover {{ text-decoration: underline; }}
+
+    /* Speed dial (Space) */
+    QFrame#speedDial {{
+        background: {c["window"]}; border: 1px solid {c["border"]}; border-radius: 8px;
+    }}
+
     """
     )
 

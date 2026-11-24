@@ -18,13 +18,12 @@ from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
-    QFormLayout,
-    QGroupBox,
     QHBoxLayout,
     QLabel,
     QMenu,
     QProgressBar,
     QPushButton,
+    QSpinBox,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -42,6 +41,7 @@ from fea3d.core.schemas.loads import (
 )
 from fea3d.ui.icons import icon
 from fea3d.ui.preferences import Preferences
+from fea3d.ui.sidebar import ParameterRow, ParameterSearch, SettingsBox
 
 SUPPORT_KINDS = ("fixed", "sliding")
 LOAD_KINDS = ("force", "pressure")
@@ -90,6 +90,8 @@ class LoadCasePanel(QWidget):
     edit_requested = Signal(object)
     #: The item picked in the tree (None when none), to light up its faces.
     highlighted = Signal(object)
+    #: The analysis failed; the message.
+    failed = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -112,13 +114,34 @@ class LoadCasePanel(QWidget):
         self._next_uid = 1
 
         layout = QVBoxLayout(self)
-        self.selection_label = QLabel()
-        self.selection_label.setWordWrap(True)
-        layout.addWidget(self.selection_label)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(8)
+        self.search = ParameterSearch(self.parameter_rows)
+        layout.addWidget(self.search)
 
+        # Material, as the slicers' filament box.
+        self.material_box = SettingsBox("material")
+        self.material = QComboBox()
+        self.material.currentIndexChanged.connect(self._material_changed)
+        self.material_row = self.material_box.add_row(
+            ParameterRow("material", self.material, "pla")
+        )
+        self.material_info = QLabel()
+        self.material_info.setObjectName("muted")
+        self.material_info.setWordWrap(True)
+        self.material_box.add_widget(self.material_info)
+        layout.addWidget(self.material_box)
+
+        # The study: supports and loads, in a tree.
+        self.study_box = SettingsBox("study")
+        self.selection_label = QLabel()
+        self.selection_label.setObjectName("muted")
+        self.selection_label.setWordWrap(True)
+        self.study_box.add_widget(self.selection_label)
         self.tree = QTreeWidget()
         self.tree.setHeaderHidden(True)
         self.tree.setRootIsDecorated(True)
+        self.tree.setMinimumHeight(150)
         self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.tree.customContextMenuRequested.connect(self._context_menu)
         self.tree.itemDoubleClicked.connect(self._double_clicked)
@@ -128,23 +151,30 @@ class LoadCasePanel(QWidget):
         self.loads_node = QTreeWidgetItem(self.tree)
         for node in (self.supports_node, self.loads_node):
             node.setExpanded(True)
-        layout.addWidget(self.tree, 1)
-
+        self.study_box.add_widget(self.tree, 1)
         self.check_label = QLabel()
         self.check_label.setWordWrap(True)
         self.check_label.setObjectName("check")
-        layout.addWidget(self.check_label)
+        self.study_box.add_widget(self.check_label)
+        layout.addWidget(self.study_box, 1)
 
-        self.analysis_box = QGroupBox()
-        form = QFormLayout(self.analysis_box)
-        self.material = QComboBox()
-        self.material.currentIndexChanged.connect(self._fill_tree)
+        # The mesh and the solver, with an Advanced switch as the slicers' process box.
+        self.mesh_box = SettingsBox("mesh", advanced_switch=True)
         self.element_size = self._spin(0.2, 50)
         self.element_size.setValue(2.0)
-        self.material_label, self.size_label = QLabel(), QLabel()
-        form.addRow(self.material_label, self.material)
-        form.addRow(self.size_label, self.element_size)
-        layout.addWidget(self.analysis_box)
+        self.element_size.setSuffix(" mm")
+        self.size_row = self.mesh_box.add_row(ParameterRow("size", self.element_size, 2.0))
+        self.order = QComboBox()
+        self.order.addItem("", 2)
+        self.order.addItem("", 1)
+        self.order_row = self.mesh_box.add_row(ParameterRow("order", self.order, 2, advanced=True))
+        self.critical_count = QSpinBox()
+        self.critical_count.setRange(1, 50)
+        self.critical_count.setValue(5)
+        self.critical_row = self.mesh_box.add_row(
+            ParameterRow("critical", self.critical_count, 5, advanced=True)
+        )
+        layout.addWidget(self.mesh_box)
 
         buttons = QHBoxLayout()
         self.run_button = QPushButton()  # shown in the window's top bar
@@ -167,6 +197,10 @@ class LoadCasePanel(QWidget):
         self.retranslate()
         self._update()
 
+    def parameter_rows(self) -> list[tuple[SettingsBox, ParameterRow]]:
+        """Every parameter of the panel, for the search and the speed dial."""
+        return [(b, r) for b in (self.material_box, self.mesh_box) for r in b.rows]
+
     @staticmethod
     def _spin(low: float, high: float) -> QDoubleSpinBox:
         spin = QDoubleSpinBox()
@@ -178,7 +212,8 @@ class LoadCasePanel(QWidget):
     def _load_materials(self) -> None:
         from fea3d.core.materials.library import load_library
 
-        for material in load_library():
+        self.materials = {m.id: m for m in load_library()}
+        for material in self.materials.values():
             self.material.addItem(material.name, material.id)
 
     # ----- texts -----
@@ -192,9 +227,33 @@ class LoadCasePanel(QWidget):
         }
 
     def retranslate(self) -> None:
-        self.analysis_box.setTitle(self.tr("Analysis"))
-        self.material_label.setText(self.tr("Material"))
-        self.size_label.setText(self.tr("Element size"))
+        muted = self.palette().placeholderText().color().name()
+        self.material_box.set_title(self.tr("Material"), muted)
+        self.study_box.set_title(self.tr("Study"), KIND_COLOURS["fixed"])
+        self.mesh_box.set_title(self.tr("Mesh and solver"), muted)
+        self.mesh_box.advanced.setText(self.tr("Advanced"))
+        self.mesh_box.advanced.setToolTip(self.tr("Show every parameter"))
+        self.search.setPlaceholderText(self.tr("Search parameter (⌘F)"))
+        self.material_row.set_text(
+            self.tr("Material"), self.tr("The plastic of the part, from the material library.")
+        )
+        self.size_row.set_text(
+            self.tr("Element size"),
+            self.tr("Edge length of the tetrahedra: smaller is more accurate and slower."),
+        )
+        self.order_row.set_text(
+            self.tr("Element order"),
+            self.tr("Quadratic elements bend correctly; linear ones are stiffer but quicker."),
+        )
+        self.order.setItemText(0, self.tr("Quadratic"))
+        self.order.setItemText(1, self.tr("Linear"))
+        self.critical_row.set_text(
+            self.tr("Critical points"), self.tr("How many weakest points the results list.")
+        )
+        for row in (self.material_row, self.size_row, self.order_row, self.critical_row):
+            row.reset_button.setToolTip(self.tr("Back to the default value"))
+        self.search.refresh()
+        self._material_changed()
         self.run_button.setText(self.tr("Calculate"))
         self.compare_button.setText(self.tr("Compare 6 orientations"))
         self.cancel_button.setText(self.tr("Cancel"))
@@ -208,8 +267,26 @@ class LoadCasePanel(QWidget):
 
     def set_preferences(self, preferences: Preferences) -> None:
         self.preferences = preferences
-        self.element_size.setSuffix(" mm")
         self._fill_tree()
+        if hasattr(self, "material_info"):
+            self._material_changed()
+
+    def _material_changed(self, *_) -> None:
+        """The tree shows the material; the box shows its main constants."""
+        self._fill_tree()
+        material = getattr(self, "materials", {}).get(self.material.currentData())
+        if material is None:
+            self.material_info.setText("")
+            return
+        p = self.preferences
+        text = self.tr("E along the bead {0} · across layers {1} · strength in Z {2}").format(
+            p.format(material.elasticity.E1, "stress", 4),
+            p.format(material.elasticity.E3, "stress", 4),
+            p.format(material.strength.Zt, "stress", 3),
+        )
+        if not material.calibrated:
+            text += "\n" + self.tr("Not calibrated: indicative values.")
+        self.material_info.setText(text)
 
     # ----- the object and the picked faces -----
 
@@ -399,20 +476,25 @@ class LoadCasePanel(QWidget):
 
     def problems(self) -> list[str]:
         """What is missing before the analysis can run."""
+        return [text for _, text in self.issues()]
+
+    def issues(self) -> list[tuple[str, str]]:
+        """(what, text) of each problem: "object", "support", "load" or "zero:<uid>"."""
         active = self.active_items()
         found = []
         if self.object_id is None:
-            found.append(self.tr("Open a project and choose a part."))
+            found.append(("object", self.tr("Open a project and choose a part.")))
             return found
         if not any(i.is_support for i in active):
-            found.append(self.tr("Add a support: Supports in the top bar."))
+            found.append(("support", self.tr("Add a support: Supports in the top bar.")))
         if not any(not i.is_support for i in active):
-            found.append(self.tr("Add a load: Loads in the top bar."))
+            found.append(("load", self.tr("Add a load: Loads in the top bar.")))
         for item in active:
-            if item.kind == "force" and not np.any(item.value):
-                found.append(self.tr("{0} is zero.").format(item.name))
-            if item.kind == "pressure" and not item.value:
-                found.append(self.tr("{0} is zero.").format(item.name))
+            zero = (item.kind == "force" and not np.any(item.value)) or (
+                item.kind == "pressure" and not item.value
+            )
+            if zero:
+                found.append((f"zero:{item.uid}", self.tr("{0} is zero.").format(item.name)))
         return found
 
     def _update(self) -> None:
@@ -445,6 +527,8 @@ class LoadCasePanel(QWidget):
             material=self.material.currentData(),
             load_case=self.load_case(),
             edge_length=self.element_size.value(),
+            order=self.order.currentData(),
+            critical_points=self.critical_count.value(),
             rve_voxels_per_line=self.rve_voxels_per_line,
         )
 
@@ -523,6 +607,7 @@ class LoadCasePanel(QWidget):
             elif event.kind == "error":
                 self._timer.stop()
                 self.status.setText(self.tr("Failed: {0}").format(event.data["message"]))
+                self.failed.emit(str(event.data["message"]))
             elif event.kind == "cancelled":
                 self._timer.stop()
                 self.progress.setValue(0)

@@ -1,20 +1,26 @@
 """The main window: dockable panels around the 3D view, menus and preferences.
 
-Panels (QtAds): the 3D view in the centre, Project (the objects of the open 3MF) and
-Properties on the left, Log at the bottom. They can be moved, stacked, floated and
-closed; the arrangement is kept between sessions. Every text goes through ``tr`` and
-changes as soon as the language does.
+Laid out as the slicers do it: a dark bar of tabs on top (Home, Prepare, Results), the
+Home page with the recent projects, and for Prepare and Results the panels (QtAds): the
+3D view in the centre, Project and Study on the left, Log at the bottom. They can be
+moved, stacked, floated and closed; the arrangement is kept between sessions. Notices
+show in the corner of the 3D view, the results get a legend and a height slider over
+it, and the menus carry the slicers' shortcuts (0-6 views, Tab, Space, Shift+?). Every
+text goes through ``tr`` and changes as soon as the language does.
 """
 
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import PySide6QtAds as QtAds
 import pyvista as pv
-from PySide6.QtCore import QByteArray, QEvent, QSettings, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QByteArray, QEvent, QObject, QSettings, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
+    QAbstractSpinBox,
     QApplication,
+    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -23,11 +29,15 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMainWindow,
     QMenu,
     QMessageBox,
     QPlainTextEdit,
     QScrollArea,
+    QStackedWidget,
+    QTabWidget,
+    QTextEdit,
     QToolBar,
     QToolButton,
     QTreeWidget,
@@ -40,9 +50,12 @@ from vtkmodules.vtkRenderingCore import vtkCellPicker
 
 from fea3d.core.geometry.surface import SurfaceMesh
 from fea3d.ui.conditions import KIND_COLOURS, KIND_ICONS, ConditionDialog
+from fea3d.ui.home import HomePage, forget_projects, recent_projects, remember_project
 from fea3d.ui.i18n import install_language
 from fea3d.ui.icons import icon
 from fea3d.ui.load_panel import LoadCasePanel
+from fea3d.ui.notifications import NotificationArea
+from fea3d.ui.overlays import HeightSlider, ResultsLegend
 from fea3d.ui.preferences import (
     DECIMALS,
     LANGUAGES,
@@ -53,6 +66,7 @@ from fea3d.ui.preferences import (
     save_preferences,
 )
 from fea3d.ui.results_panel import ResultsPanel, clear_scalar_bars
+from fea3d.ui.shortcuts import Command, ShortcutsDialog, SpeedDial, plain, shortcut_text
 from fea3d.ui.theme import (
     PLATE,
     PLATE_GRID,
@@ -71,6 +85,20 @@ FACE_ANGLE_DEG = 20.0
 SYMBOL_COLOURS = {"support": "#2f80ed", "load": "#d01b1b"}
 #: Axis colours of the plate (X, Y, Z), as in the slicers.
 AXIS_COLOURS = ("#e53935", "#43a047", "#1e88e5")
+#: The standard views and their keys, as in the slicers: (camera method, negative).
+VIEWS = {
+    "iso": ("view_isometric", False),
+    "top": ("view_xy", False),
+    "bottom": ("view_xy", True),
+    "front": ("view_xz", False),
+    "rear": ("view_xz", True),
+    "left": ("view_yz", True),
+    "right": ("view_yz", False),
+}
+VIEW_KEYS = {name: str(k) for k, name in enumerate(VIEWS)}
+#: Keys without modifiers that only act when the focus is not in a text field, and Tab
+#: and Space only from the 3D view (elsewhere they move the focus or press buttons).
+_TEXT_INPUTS = (QLineEdit, QAbstractSpinBox, QTextEdit, QPlainTextEdit)
 
 
 class View3D(QWidget):
@@ -96,9 +124,9 @@ class View3D(QWidget):
         self.buttons: dict[str, QToolButton] = {}
         actions = {
             "iso": self.view_isometric,
-            "top": lambda: self._view("view_xy"),
-            "front": lambda: self._view("view_xz"),
-            "side": lambda: self._view("view_yz"),
+            "top": lambda: self.show_view("top"),
+            "front": lambda: self.show_view("front"),
+            "side": lambda: self.show_view("right"),
             "fit": self.fit,
             "clear": self.background_clicked.emit,
         }
@@ -117,6 +145,10 @@ class View3D(QWidget):
         self.plotter = QtInteractor(self)
         self.plotter.add_axes()
         layout.addWidget(self.plotter.interactor)
+        self.navigator = None
+        self.notifications = NotificationArea(self)
+        self.legend = ResultsLegend(self)
+        self.height_slider = HeightSlider(self)
         self.theme = "dark"
         self.mesh: pv.PolyData | None = None
         self.picked_dataset: pv.DataSet | None = None
@@ -174,11 +206,52 @@ class View3D(QWidget):
         self.plotter.render()
 
     def view_isometric(self) -> None:
-        self._view("view_isometric")
+        self.show_view("iso")
 
-    def _view(self, method: str) -> None:
-        getattr(self.plotter, method)(render=False)
+    def show_view(self, name: str) -> None:
+        method, negative = VIEWS[name]
+        if negative:
+            getattr(self.plotter, method)(negative=True, render=False)
+        else:
+            getattr(self.plotter, method)(render=False)
         self.fit()
+
+    def set_navigator(self, on: bool) -> None:
+        """The clickable axes gizmo in the corner, that turns the view to an axis."""
+        if on and self.navigator is None:
+            try:
+                self.navigator = self.plotter.add_camera_orientation_widget()
+            except Exception:  # no OpenGL (tests off screen): the view works without it
+                self.navigator = None
+                return
+        if self.navigator is not None:
+            self.navigator.SetEnabled(bool(on))
+            self.plotter.render()
+
+    def set_orthographic(self, on: bool) -> None:
+        if on:
+            self.plotter.enable_parallel_projection()
+        else:
+            self.plotter.disable_parallel_projection()
+
+    # ----- widgets over the view -----
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self.place_overlays()
+
+    def place_overlays(self) -> None:
+        top = self.bar.height() + 12
+        self.legend.adjustSize()
+        self.legend.move(12, top)
+        height = max(160, int((self.height() - top) * 0.6))
+        self.height_slider.setFixedHeight(height)
+        self.height_slider.move(
+            self.width() - self.height_slider.width() - 12,
+            top + (self.height() - top - height) // 2,
+        )
+        for widget in (self.legend, self.height_slider):
+            widget.raise_()
 
     # ----- the part and its plate -----
 
@@ -357,16 +430,28 @@ class View3D(QWidget):
 
 
 class PreferencesDialog(QDialog):
+    """Preferences in tabs, as the slicers have them: General, Units and 3D view."""
+
     def __init__(self, preferences: Preferences, parent=None):
         super().__init__(parent)
         self.setWindowTitle(self.tr("Preferences"))
-        form = QFormLayout(self)
+        self.setMinimumWidth(380)
+        outer = QVBoxLayout(self)
+        self.tabs = QTabWidget()
+        outer.addWidget(self.tabs)
+
+        general = QWidget()
+        form = QFormLayout(general)
         self.language = self._combo(LANGUAGES, preferences.language, translate=True)
         self.theme = self._combo({t: t for t in THEMES}, preferences.theme, translate=True)
         self.decimal = self._combo(DECIMALS, preferences.decimal, translate=True)
         form.addRow(self.tr("Language"), self.language)
         form.addRow(self.tr("Theme"), self.theme)
         form.addRow(self.tr("Decimal separator"), self.decimal)
+        self.tabs.addTab(general, self.tr("General"))
+
+        units = QWidget()
+        form = QFormLayout(units)
         self.units: dict[str, QComboBox] = {}
         labels = {
             "length": self.tr("Length"),
@@ -378,12 +463,24 @@ class PreferencesDialog(QDialog):
             combo = self._combo({u: u for u in choices}, preferences.units[kind])
             self.units[kind] = combo
             form.addRow(labels[kind], combo)
+        self.tabs.addTab(units, self.tr("Units"))
+
+        view = QWidget()
+        form = QFormLayout(view)
+        self.navigator = QCheckBox(self.tr("Show the navigation axes in the corner"))
+        self.navigator.setChecked(preferences.navigator)
+        self.orthographic = QCheckBox(self.tr("Orthographic camera (no perspective)"))
+        self.orthographic.setChecked(preferences.orthographic)
+        form.addRow(self.navigator)
+        form.addRow(self.orthographic)
+        self.tabs.addTab(view, self.tr("3D view"))
+
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
-        form.addRow(buttons)
+        outer.addWidget(buttons)
 
     def _combo(self, options: dict[str, str], current: str, translate: bool = False):
         combo = QComboBox()
@@ -399,7 +496,43 @@ class PreferencesDialog(QDialog):
             theme=self.theme.currentData(),
             decimal=self.decimal.currentData(),
             units={kind: combo.currentData() for kind, combo in self.units.items()},
+            navigator=self.navigator.isChecked(),
+            orthographic=self.orthographic.isChecked(),
         )
+
+
+class ShortcutGuard(QObject):
+    """Keeps the one-key shortcuts out of the way: in a text field the keys type, and
+    Tab and Space only act from the 3D view (elsewhere they move the focus and press
+    buttons, as usual)."""
+
+    def __init__(self, view: QWidget, parent=None):
+        super().__init__(parent)
+        self.view = view
+
+    def eventFilter(self, watched, event) -> bool:
+        if event.type() != QEvent.Type.ShortcutOverride or not isinstance(watched, QWidget):
+            return False
+        # The event goes up from the focus widget to its parents: judge it once, there.
+        focus = QApplication.focusWidget()
+        if focus is not None and watched is not focus:
+            return False
+        modifiers = event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
+        if modifiers not in (Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.ShiftModifier):
+            return False
+        key = event.key()
+        if (
+            isinstance(watched, _TEXT_INPUTS)
+            or (isinstance(watched, QComboBox) and watched.isEditable())
+        ) and (event.text() or key in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace)):
+            event.accept()
+            return True
+        if key in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab, Qt.Key.Key_Space):
+            inside = watched is self.view or self.view.isAncestorOf(watched)
+            if not inside and watched is not self.view.window():
+                event.accept()
+                return True
+        return False
 
 
 class MainWindow(QMainWindow):
@@ -416,7 +549,18 @@ class MainWindow(QMainWindow):
         flags = QtAds.CDockManager.eConfigFlag
         QtAds.CDockManager.setConfigFlag(flags.OpaqueSplitterResize, True)
         QtAds.CDockManager.setConfigFlag(flags.HideSingleCentralWidgetTitleBar, True)
-        self.docks = QtAds.CDockManager(self)
+        # Home and the panels share the centre; the tabs on top switch between them.
+        self.pages = QStackedWidget()
+        self.home = HomePage(self.settings)
+        self.home.browse_requested.connect(self._ask_open)
+        self.home.open_requested.connect(self.open_project)
+        self.home.tutorial_requested.connect(lambda: self.tutorial.start())
+        self.home.recent_cleared.connect(self._fill_recent_menu)
+        self.pages.addWidget(self.home)
+        self.docks = QtAds.CDockManager(self.pages)
+        self.pages.addWidget(self.docks)
+        self.setCentralWidget(self.pages)
+        self.showing_home = True
         self._ads_style = self.docks.styleSheet()
         self.view = View3D()
         self.view_dock = self._dock("view", self.view)
@@ -432,6 +576,7 @@ class MainWindow(QMainWindow):
         self.load_panel.items_changed.connect(self._conditions_changed)
         self.load_panel.edit_requested.connect(self.edit_condition)
         self.load_panel.highlighted.connect(lambda _: self._refresh_marks())
+        self.load_panel.failed.connect(self._analysis_failed)
         self.condition_dialog = ConditionDialog(self.load_panel, self)
         self.condition_dialog.preview_changed.connect(self._draw_preview)
         self.condition_dialog.closed.connect(self._condition_closed)
@@ -446,6 +591,7 @@ class MainWindow(QMainWindow):
         )
         self.results_panel = ResultsPanel(self.view.plotter)
         self.results_panel.back_to_model.connect(self.show_model)
+        self._link_results_overlays()
         self.results_dock = self._dock("results", self.results_panel)
         self.docks.addDockWidget(
             QtAds.DockWidgetArea.RightDockWidgetArea, self.results_dock, central
@@ -467,9 +613,13 @@ class MainWindow(QMainWindow):
             self.docks.restoreState(state)
         self.results_dock.toggleView(False)  # there are no results yet
         self.statusBar()
+        self.shortcut_guard = ShortcutGuard(self.view, self)
+        QApplication.instance().installEventFilter(self.shortcut_guard)
+        self.speed_dial = SpeedDial(self.commands, self)
         self.tutorial = Tutorial(self, self.settings)
         self._tutorial_offered = False
         self.retranslate()
+        self.show_home()
 
     def _dock(self, name: str, widget: QWidget) -> QtAds.CDockWidget:
         dock = QtAds.CDockWidget(self.docks, name)
@@ -482,34 +632,99 @@ class MainWindow(QMainWindow):
         dock.setFeature(QtAds.CDockWidget.DockWidgetFeature.DockWidgetClosable, name != "view")
         return dock
 
+    def _action(self, slot, keys=(), checkable: bool = False, menu: QMenu | None = None):
+        action = QAction(self)
+        if keys:
+            action.setShortcuts([QKeySequence(k) for k in keys])
+        action.setCheckable(checkable)
+        action.triggered.connect(slot)
+        if menu is not None:
+            menu.addAction(action)
+        return action
+
     def _build_menus(self) -> None:
+        """File, Edit, View and Help, with the slicers' shortcuts."""
         bar = self.menuBar()
         self.file_menu = bar.addMenu("")
-        self.open_action = QAction(self)
+        self.open_action = self._action(self._ask_open, menu=self.file_menu)
         self.open_action.setShortcut(QKeySequence.StandardKey.Open)
-        self.open_action.triggered.connect(self._ask_open)
-        self.quit_action = QAction(self)
+        self.recent_menu = self.file_menu.addMenu("")
+        self.file_menu.addSeparator()
+        self.quit_action = self._action(self.close, menu=self.file_menu)
         self.quit_action.setShortcut(QKeySequence.StandardKey.Quit)
         self.quit_action.setMenuRole(QAction.MenuRole.QuitRole)
-        self.quit_action.triggered.connect(self.close)
-        self.file_menu.addActions([self.open_action, self.quit_action])
+
         self.edit_menu = bar.addMenu("")
-        self.preferences_action = QAction(self)
+        self.delete_action = self._action(
+            self.delete_condition, ("Del", "Backspace"), menu=self.edit_menu
+        )
+        self.clear_selection_action = self._action(self.clear_selection, menu=self.edit_menu)
+        self.edit_menu.addSeparator()
+        self.search_action = self._action(self.search_parameter, menu=self.edit_menu)
+        self.search_action.setShortcut(QKeySequence.StandardKey.Find)
+        self.speed_dial_action = self._action(
+            lambda: self.speed_dial.open(), ("Space",), menu=self.edit_menu
+        )
+        self.edit_menu.addSeparator()
+        self.preferences_action = self._action(self.edit_preferences, menu=self.edit_menu)
         self.preferences_action.setShortcut(QKeySequence.StandardKey.Preferences)
         self.preferences_action.setMenuRole(QAction.MenuRole.PreferencesRole)
-        self.preferences_action.triggered.connect(self.edit_preferences)
-        self.edit_menu.addAction(self.preferences_action)
+
         self.view_menu = bar.addMenu("")
+        self.home_action = self._action(self.show_home, menu=self.view_menu)
+        self.switch_action = self._action(self.switch_tab, ("Tab",), menu=self.view_menu)
+        self.view_menu.addSeparator()
+        self.view_actions: dict[str, QAction] = {}
+        for name in VIEWS:
+            self.view_actions[name] = self._action(
+                lambda _=False, n=name: self.view.show_view(n),
+                (VIEW_KEYS[name],),
+                menu=self.view_menu,
+            )
+        self.fit_action = self._action(self.view.fit, ("Z",), menu=self.view_menu)
+        self.view_menu.addSeparator()
+        self.navigator_action = self._action(
+            lambda on: self._set_view_preference(navigator=on), checkable=True, menu=self.view_menu
+        )
+        self.orthographic_action = self._action(
+            lambda on: self._set_view_preference(orthographic=on),
+            checkable=True,
+            menu=self.view_menu,
+        )
+        self.view_menu.addSeparator()
+        self.panels_menu = self.view_menu.addMenu("")
         for dock in (self.project_dock, self.properties_dock, self.results_dock, self.log_dock):
-            self.view_menu.addAction(dock.toggleViewAction())
+            self.panels_menu.addAction(dock.toggleViewAction())
+
         self.help_menu = bar.addMenu("")
-        self.tutorial_action = QAction(self)
-        self.tutorial_action.triggered.connect(lambda: self.tutorial.start())
-        self.help_menu.addAction(self.tutorial_action)
-        self.about_action = QAction(self)
+        self.shortcuts_action = self._action(
+            self.show_shortcuts, ("?", "Shift+?"), menu=self.help_menu
+        )
+        self.tutorial_action = self._action(lambda: self.tutorial.start(), menu=self.help_menu)
+        self.about_action = self._action(self._about, menu=self.help_menu)
         self.about_action.setMenuRole(QAction.MenuRole.AboutRole)
-        self.about_action.triggered.connect(self._about)
-        self.help_menu.addAction(self.about_action)
+        self._fill_recent_menu()
+
+    def _fill_recent_menu(self) -> None:
+        menu = self.recent_menu
+        menu.clear()
+        paths = recent_projects(self.settings)
+        for path in paths:
+            action = menu.addAction(Path(path).name)
+            action.setToolTip(path)
+            action.setStatusTip(path)
+            action.triggered.connect(lambda _=False, p=path: self.open_project(p))
+        if paths:
+            menu.addSeparator()
+        self.clear_recent_action = menu.addAction(self.tr("Clear the list"))
+        self.clear_recent_action.setEnabled(bool(paths))
+        self.clear_recent_action.triggered.connect(self._clear_recent)
+        menu.setEnabled(True)
+
+    def _clear_recent(self) -> None:
+        forget_projects(self.settings)
+        self._fill_recent_menu()
+        self.home.refresh()
 
     def _build_topbar(self) -> None:
         """The dark bar on top, as in the slicers: open, the Prepare / Results tabs and,
@@ -525,6 +740,12 @@ class MainWindow(QMainWindow):
         brand = QLabel("FEA3D")
         brand.setObjectName("brand")
         bar.addWidget(brand)
+        self.home_tab = QToolButton()
+        self.home_tab.setProperty("tab", True)
+        self.home_tab.setCheckable(True)
+        self.home_tab.setIcon(icon("home", "#e8eaea", "#7c8486"))
+        self.home_tab.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.home_tab.clicked.connect(self.show_home)
         self.open_button = QToolButton()
         self.open_button.clicked.connect(self._ask_open)
         self.preferences_button = QToolButton()
@@ -533,6 +754,7 @@ class MainWindow(QMainWindow):
             button.setIcon(icon(name, "#e8eaea", "#7c8486"))
             bar.addWidget(button)
         bar.addWidget(self._gap(18))
+        bar.addWidget(self.home_tab)
         self.prepare_tab = QToolButton()
         self.prepare_tab.clicked.connect(self.show_model)
         self.results_tab = QToolButton()
@@ -585,13 +807,26 @@ class MainWindow(QMainWindow):
 
     def _sync_tabs(self) -> None:
         self.results_tab.setEnabled(self.results_panel.grid is not None)
-        self.prepare_tab.setChecked(not self.showing_results)
-        self.results_tab.setChecked(self.showing_results)
+        self.home_tab.setChecked(self.showing_home)
+        self.prepare_tab.setChecked(not self.showing_home and not self.showing_results)
+        self.results_tab.setChecked(not self.showing_home and self.showing_results)
+        preparing = not self.showing_home and not self.showing_results
         for button in (self.supports_button, self.loads_button):
-            button.setEnabled(not self.showing_results and self.surface is not None)
+            button.setEnabled(preparing and self.surface is not None)
+        if hasattr(self, "delete_action"):
+            self.delete_action.setEnabled(preparing)
+            self.clear_selection_action.setEnabled(preparing)
+            for action in [*self.view_actions.values(), self.fit_action]:
+                action.setEnabled(not self.showing_home)
+        showing = not self.showing_home and self.showing_results
+        self.view.legend.setVisible(showing)
+        self.view.height_slider.setVisible(showing)
+        if showing:
+            self.view.place_overlays()
 
     def retranslate(self) -> None:
         self.setWindowTitle(self.tr("FEA3D"))
+        self.home_tab.setText(self.tr("Home"))
         self.prepare_tab.setText(self.tr("Prepare"))
         self.results_tab.setText(self.tr("Results"))
         self.open_button.setToolTip(self.tr("Open 3MF…"))
@@ -609,13 +844,38 @@ class MainWindow(QMainWindow):
         self.results_dock.setWindowTitle(self.tr("Results"))
         self.file_menu.setTitle(self.tr("&File"))
         self.open_action.setText(self.tr("Open 3MF…"))
+        self.recent_menu.setTitle(self.tr("Recent projects"))
         self.quit_action.setText(self.tr("Quit"))
         self.edit_menu.setTitle(self.tr("&Edit"))
+        self.delete_action.setText(self.tr("Delete support or load"))
+        self.clear_selection_action.setText(self.tr("Clear the selection"))
+        self.search_action.setText(self.tr("Search parameter…"))
+        self.speed_dial_action.setText(self.tr("Speed dial…"))
         self.preferences_action.setText(self.tr("Preferences…"))
         self.view_menu.setTitle(self.tr("&View"))
+        self.home_action.setText(self.tr("Home"))
+        self.switch_action.setText(self.tr("Switch Prepare / Results"))
+        names = {
+            "iso": self.tr("Isometric view"),
+            "top": self.tr("Top view"),
+            "bottom": self.tr("Bottom view"),
+            "front": self.tr("Front view"),
+            "rear": self.tr("Rear view"),
+            "left": self.tr("Left view"),
+            "right": self.tr("Right view"),
+        }
+        for name, action in self.view_actions.items():
+            action.setText(names[name])
+        self.fit_action.setText(self.tr("Fit the part in the view"))
+        self.navigator_action.setText(self.tr("Navigation axes"))
+        self.orthographic_action.setText(self.tr("Orthographic camera"))
+        self.panels_menu.setTitle(self.tr("Panels"))
         self.help_menu.setTitle(self.tr("&Help"))
+        self.shortcuts_action.setText(self.tr("Keyboard shortcuts"))
         self.about_action.setText(self.tr("About FEA3D"))
         self.tutorial_action.setText(self.tr("Tutorial"))
+        self._fill_recent_menu()
+        self._update_notices()
         if self.model is None:
             self.statusBar().showMessage(self.tr("Open a 3MF project to start."))
 
@@ -659,6 +919,15 @@ class MainWindow(QMainWindow):
         self._style_docks()
         QTimer.singleShot(0, self._style_docks)
         self.view.set_theme(preferences.theme)
+        self.view.set_navigator(preferences.navigator)
+        self.view.set_orthographic(preferences.orthographic)
+        for action, on in (
+            (self.navigator_action, preferences.navigator),
+            (self.orthographic_action, preferences.orthographic),
+        ):
+            action.blockSignals(True)
+            action.setChecked(on)
+            action.blockSignals(False)
         self.load_panel.set_preferences(preferences)
         self.results_panel.set_preferences(preferences)
         install_language(preferences.language_code())
@@ -669,6 +938,9 @@ class MainWindow(QMainWindow):
         sheet = self._ads_style + dock_style_sheet(colours(self.preferences.theme))
         self.docks.setStyleSheet("")
         self.docks.setStyleSheet(sheet)
+
+    def _set_view_preference(self, **changes) -> None:
+        self.apply_preferences(replace(self.preferences, **changes))
 
     def edit_preferences(self) -> None:
         dialog = PreferencesDialog(self.preferences, self)
@@ -702,9 +974,17 @@ class MainWindow(QMainWindow):
             item.setData(0, Qt.ItemDataRole.UserRole, obj.id)
             root.addChild(item)
         root.setExpanded(True)
-        for warning in self.model.warnings:
+        self.view.notifications.keep("open:", set())
+        for k, warning in enumerate(self.model.warnings):
             self.message(warning)
+            self.view.notifications.notify(
+                f"open:{k}", warning, "warning", self.tr("Show the log"), self._show_log
+            )
         self.message(self.tr("Opened {0}").format(Path(path).name))
+        remember_project(self.settings, path)
+        self._fill_recent_menu()
+        self.home.refresh()
+        self.show_model()
         if self.model.objects:
             root.child(0).setSelected(True)
         self.project_opened.emit(str(path))
@@ -756,18 +1036,23 @@ class MainWindow(QMainWindow):
             return
         if self.condition_dialog.active:
             self.condition_dialog.cancel()
+        self._leave_home()
         self.showing_results = True
         self.view.clear_symbols()
+        self.view.notifications.keep("issue:", set())
         self.results_dock.toggleView(True)
         self.results_dock.raise_()
         self.results_panel.update_view()
         self._sync_tabs()
+        self._update_legend()
 
     def show_model(self) -> None:
         """Back from the results to the part and its load case (the Prepare tab)."""
+        self._leave_home()
         was_showing = self.showing_results
         self.showing_results = False
         self._sync_tabs()
+        self._update_notices()
         if not was_showing:
             return
         self.results_dock.toggleView(False)
@@ -779,6 +1064,166 @@ class MainWindow(QMainWindow):
             mesh = obj.mesh()
             self.view.show_surface(mesh.vertices, mesh.faces)
             self._conditions_changed()
+
+    def show_home(self) -> None:
+        """The Home tab: open a project or a recent one."""
+        if self.condition_dialog.active:
+            self.condition_dialog.cancel()
+        self.showing_home = True
+        self.home.refresh()
+        self.pages.setCurrentWidget(self.home)
+        self._sync_tabs()
+
+    def _leave_home(self) -> None:
+        if self.showing_home:
+            self.showing_home = False
+            self.pages.setCurrentWidget(self.docks)
+            self._sync_tabs()
+
+    def switch_tab(self) -> None:
+        """Tab: from Prepare to Results and back (Home goes to Prepare)."""
+        if self.showing_home or self.showing_results:
+            self.show_model()
+        elif self.results_panel.grid is not None:
+            self.show_results()
+
+    # ----- keyboard -----
+
+    def search_parameter(self) -> None:
+        """Cmd+F: the search field of the Study panel."""
+        self.show_model()
+        self.properties_dock.toggleView(True)
+        self.properties_dock.raise_()
+        self.load_panel.search.setFocus()
+        self.load_panel.search.selectAll()
+
+    def show_shortcuts(self) -> None:
+        groups = [
+            (menu.title(), [a for a in menu.actions() if not a.isSeparator() and a.menu() is None])
+            for menu in (self.file_menu, self.edit_menu, self.view_menu, self.help_menu)
+        ]
+        groups.insert(
+            2,
+            (
+                self.tr("Supports and loads"),
+                [self.fixed_action, self.sliding_action, self.force_action, self.pressure_action],
+            ),
+        )
+        ShortcutsDialog(groups, self).exec()
+
+    def commands(self) -> list[Command]:
+        """What the speed dial offers: the menu commands, then the parameters."""
+        found: list[Command] = []
+        menus = (self.file_menu, self.edit_menu, self.view_menu, self.help_menu)
+        actions = [a for m in menus for a in m.actions() if not a.isSeparator() and not a.menu()]
+        actions += [self.fixed_action, self.sliding_action, self.force_action, self.pressure_action]
+        for action in actions:
+            if action.isEnabled() and action is not self.speed_dial_action and action.text():
+                found.append(Command(plain(action.text()), action.trigger, shortcut_text(action)))
+        for _, row in self.load_panel.parameter_rows():
+            found.append(
+                Command(
+                    row.label.text(),
+                    lambda r=row: self._jump_to(r.label.text()),
+                    glyph="settings",
+                )
+            )
+        return found
+
+    def _jump_to(self, text: str) -> None:
+        self.show_model()
+        self.properties_dock.toggleView(True)
+        self.properties_dock.raise_()
+        self.load_panel.search.jump(text)
+
+    def delete_condition(self) -> None:
+        item = self.load_panel.current_item()
+        if item is not None and not self.showing_results:
+            self.load_panel.remove_item(item)
+
+    # ----- notices and the results' overlays -----
+
+    def _show_log(self) -> None:
+        self._leave_home()
+        self.log_dock.toggleView(True)
+        self.log_dock.raise_()
+
+    def _update_notices(self) -> None:
+        """What is missing before calculating, as notices with a link to fix it."""
+        area = self.view.notifications
+        if self.surface is None or self.showing_results or self.showing_home:
+            area.keep("issue:", set())
+            return
+        actions = {
+            "support": (self.tr("Add a support"), lambda: self.new_condition("fixed")),
+            "load": (self.tr("Add a load"), lambda: self.new_condition("force")),
+        }
+        keys = set()
+        for code, text in self.load_panel.issues():
+            key = f"issue:{code}"
+            keys.add(key)
+            if code.startswith("zero:"):
+                item = self.load_panel.item_by_uid(int(code.split(":")[1]))
+                action = (self.tr("Edit"), lambda i=item: self.edit_condition(i))
+            else:
+                action = actions.get(code, ("", None))
+            area.notify(key, text, "warning", *action)
+        area.keep("issue:", keys)
+
+    def _analysis_failed(self, message: str) -> None:
+        self.view.notifications.notify(
+            "failed",
+            self.tr("The calculation failed: {0}").format(message),
+            "error",
+            self.tr("Show the log"),
+            self._show_log,
+        )
+
+    def _link_results_overlays(self) -> None:
+        legend, panel = self.view.legend, self.results_panel
+        legend.field.setModel(panel.field.model())
+        legend.field.currentIndexChanged.connect(panel.field.setCurrentIndex)
+        panel.field.currentIndexChanged.connect(self._field_changed)
+        self.view.height_slider.moved.connect(self._cut_at_height)
+        panel.cut_box.toggled.connect(self._cut_toggled)
+
+    def _field_changed(self, index: int) -> None:
+        self._update_legend()
+
+    def _field_changed_quietly(self, index: int) -> None:
+        field = self.view.legend.field
+        if field.currentIndex() != index:
+            field.blockSignals(True)
+            field.setCurrentIndex(index)
+            field.blockSignals(False)
+
+    def _update_legend(self) -> None:
+        panel = self.results_panel
+        self._field_changed_quietly(panel.field.currentIndex())
+        lines = panel.summary_label.text().split("\n")[:3]
+        self.view.legend.summary.setText("\n".join(lines))
+        if panel.grid is not None:
+            low, high = panel.grid.bounds[4], panel.grid.bounds[5]
+            slider = self.view.height_slider
+            slider.format = lambda z: self.preferences.format(z, "length", 3)
+            slider.set_range(low, high)
+        self.view.place_overlays()
+
+    def _cut_at_height(self, percent: int) -> None:
+        panel = self.results_panel
+        panel.cut_axis.setCurrentIndex(2)
+        panel.cut_position.setValue(percent)
+        panel.cut_box.setChecked(percent < 100)
+
+    def _cut_toggled(self, on: bool) -> None:
+        if not on:
+            slider = self.view.height_slider.slider
+            slider.blockSignals(True)
+            slider.setValue(100)
+            slider.blockSignals(False)
+            self.view.height_slider.set_range(
+                self.view.height_slider.low, self.view.height_slider.high
+            )
 
     # ----- supports and loads -----
 
@@ -827,6 +1272,7 @@ class MainWindow(QMainWindow):
     def _conditions_changed(self) -> None:
         """Supports or loads changed: colours and symbols on the part."""
         self._refresh_marks()
+        self._update_notices()
         if self.surface is None or self.showing_results:
             return
         self.view.clear_symbols()
@@ -894,6 +1340,8 @@ class MainWindow(QMainWindow):
         )
 
     def closeEvent(self, event) -> None:
+        QApplication.instance().removeEventFilter(self.shortcut_guard)
+        self.speed_dial.hide()
         self.condition_dialog.close()
         self.settings.setValue("layout", self.docks.saveState())
         self.settings.sync()

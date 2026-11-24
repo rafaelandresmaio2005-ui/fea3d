@@ -37,6 +37,20 @@ SHAPES = {
     "arrow": '<path d="M12 3v14"/><path d="m6 11 6 6 6-6"/><path d="M5 21h14"/>',
     "pressure": '<path d="M7 3v9M12 3v9M17 3v9"/><path d="m5 10 2 2.5L9 10M10 10l2 2.5 2-2.5'
     'M15 10l2 2.5 2-2.5"/><path d="M4 17h16"/><path d="M4 21h16"/>',
+    "undo": '<path d="M4 5v5h5"/><path d="M4.5 10A8 8 0 1 1 6 16"/>',
+    "search": '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+    "home": '<path d="M4 11 12 4l8 7"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/>',
+    "info": '<circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><path d="M12 7.5v.5"/>',
+    "warning": '<path d="M12 3.5 21.5 20h-19z"/><path d="M12 10v4.5"/><path d="M12 17.5v.5"/>',
+    "close": '<path d="m6 6 12 12M18 6 6 18"/>',
+    "material": '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 4v5"/>',
+    "study": '<path d="M9 3h6"/><path d="M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/>'
+    '<path d="M7.5 15h9"/>',
+    "mesh": '<path d="M4 4h16v16H4z"/><path d="M4 12h16M12 4v16M4 4l16 16"/>',
+    "keyboard": '<rect x="3" y="6" width="18" height="12" rx="2"/>'
+    '<path d="M7 10h.5M11 10h.5M15 10h.5M7 14h10"/>',
+    "layers": '<path d="m12 4 9 4.5-9 4.5-9-4.5z"/><path d="m3 13 9 4.5 9-4.5"/>',
+    "recent": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
 }
 
 

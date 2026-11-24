@@ -111,7 +111,11 @@ class Tutorial(QFrame):
 
         return [
             Step("welcome", lambda: None, lambda: False),
-            Step("open", lambda: w.project_tree, lambda: w.model is not None),
+            Step(
+                "open",
+                lambda: w.home.open_button if w.showing_home else w.project_tree,
+                lambda: w.model is not None,
+            ),
             Step("object", lambda: w.project_tree, lambda: w.surface is not None),
             Step("rotate", lambda: w.view, camera_moved),
             Step(

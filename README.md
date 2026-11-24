@@ -201,6 +201,15 @@ A versão de referência da especificação é a online, editável: https://clau
   - O painel **Estudo** tem a árvore Material, Apoios, Cargas: duplo clique volta a abrir o diálogo; o botão direito tem Editar, Suprimir e Apagar. Por baixo diz o que falta para calcular ("Falta um apoio", "Força 1 é zero") ou "Pronto para calcular".
   - Só a forma de trabalhar segue o Fusion 360; o aspeto e os ícones são do FEA3D.
 
+- **Disposição dos slicers, a partir do guia do Orca e do Bambu Studio (pedido do Rafael, 24 nov. 2026):**
+  - Separador **Início** antes de Preparar e Resultados, com Abrir 3MF, Tutorial e os projetos recentes (também em Ficheiro › Projetos recentes). A app abre no Início.
+  - Menus Ficheiro, Editar, Vista e Ajuda com os atalhos dos slicers: **0–6** vistas (iso, cima, baixo, frente, trás, esquerda, direita), **Z** enquadrar, **Tab** alterna Preparar e Resultados (a partir da vista 3D), **Espaço** abre os comandos rápidos (procura comandos e parâmetros), **Shift+?** a lista de atalhos, **⌘F** procurar parâmetro, **⌘,** Preferências, **Del** apaga o apoio ou carga escolhido. Num campo de texto as teclas escrevem, como habitual.
+  - Painel **Estudo** em caixas: Material (com E e resistência em Z, e aviso de não calibrado), Estudo (a árvore) e Malha e solver com o interruptor **Avançado** (ordem dos elementos e n.º de pontos críticos). Um valor diferente do de origem fica a laranja com uma seta para o repor; um avançado alterado continua à vista.
+  - Avisos no canto inferior direito da vista 3D com uma ligação que resolve: "Falta um apoio › Adicionar apoio", "Força 1 é zero › Editar", e o erro de um cálculo com "Ver o registo". Fechar um aviso esconde-o até deixar de ser verdade.
+  - Nos Resultados, como a pré-visualização dos slicers: legenda no canto superior esquerdo com a lista do que a cor mostra e os números principais, e um cursor vertical à direita que corta a peça a uma altura.
+  - Preferências em separadores (Geral, Unidades, Vista 3D), com os eixos de navegação clicáveis no canto da vista e a câmara ortográfica (também em Vista).
+  - Só a funcionalidade e a disposição descritas no guia; nada do código, ícones ou textos do Orca ou do Bambu Studio.
+
 - **Leitor de G-code (pedido 21):**
   - `fea3d.core.slicer.gcode_reader` lê o G-code linha a linha (de um .gcode ou de uma placa de um .gcode.3mf, sem extrair o zip) e devolve cada segmento que extrude, em arrays numpy: início e fim, tipo de linha, largura, altura da camada, camada, ferramenta, filamento, velocidade, temperaturas do bico, da mesa e da câmara, e ventoinha da peça.
   - Percebe os dois dialetos (Bambu Studio e Orca), arcos G2/G3 (também com Z), posições e E absolutos ou relativos, G92, várias ferramentas e os totais e a configuração escritos pelo slicer.

@@ -4,6 +4,110 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>Clear the list</source>
+        <translation>Limpar a lista</translation>
+    </message>
+    <message>
+        <source>Home</source>
+        <translation>Início</translation>
+    </message>
+    <message>
+        <source>Recent projects</source>
+        <translation>Projetos recentes</translation>
+    </message>
+    <message>
+        <source>Delete support or load</source>
+        <translation>Apagar apoio ou carga</translation>
+    </message>
+    <message>
+        <source>Clear the selection</source>
+        <translation>Limpar a seleção</translation>
+    </message>
+    <message>
+        <source>Search parameter…</source>
+        <translation>Procurar parâmetro…</translation>
+    </message>
+    <message>
+        <source>Speed dial…</source>
+        <translation>Comandos rápidos…</translation>
+    </message>
+    <message>
+        <source>Switch Prepare / Results</source>
+        <translation>Alternar Preparar / Resultados</translation>
+    </message>
+    <message>
+        <source>Isometric view</source>
+        <translation>Vista isométrica</translation>
+    </message>
+    <message>
+        <source>Top view</source>
+        <translation>Vista de cima</translation>
+    </message>
+    <message>
+        <source>Bottom view</source>
+        <translation>Vista de baixo</translation>
+    </message>
+    <message>
+        <source>Front view</source>
+        <translation>Vista de frente</translation>
+    </message>
+    <message>
+        <source>Rear view</source>
+        <translation>Vista de trás</translation>
+    </message>
+    <message>
+        <source>Left view</source>
+        <translation>Vista da esquerda</translation>
+    </message>
+    <message>
+        <source>Right view</source>
+        <translation>Vista da direita</translation>
+    </message>
+    <message>
+        <source>Fit the part in the view</source>
+        <translation>Enquadrar a peça</translation>
+    </message>
+    <message>
+        <source>Navigation axes</source>
+        <translation>Eixos de navegação</translation>
+    </message>
+    <message>
+        <source>Orthographic camera</source>
+        <translation>Câmara ortográfica</translation>
+    </message>
+    <message>
+        <source>Panels</source>
+        <translation>Painéis</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts</source>
+        <translation>Atalhos de teclado</translation>
+    </message>
+    <message>
+        <source>Show the log</source>
+        <translation>Ver o registo</translation>
+    </message>
+    <message>
+        <source>Supports and loads</source>
+        <translation>Apoios e cargas</translation>
+    </message>
+    <message>
+        <source>Add a support</source>
+        <translation>Adicionar apoio</translation>
+    </message>
+    <message>
+        <source>Add a load</source>
+        <translation>Adicionar carga</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Editar</translation>
+    </message>
+    <message>
+        <source>The calculation failed: {0}</source>
+        <translation>O cálculo falhou: {0}</translation>
+    </message>
+    <message>
         <source>Study</source>
         <translation>Estudo</translation>
     </message>
@@ -131,6 +235,26 @@
 <context>
     <name>PreferencesDialog</name>
     <message>
+        <source>General</source>
+        <translation>Geral</translation>
+    </message>
+    <message>
+        <source>Units</source>
+        <translation>Unidades</translation>
+    </message>
+    <message>
+        <source>Show the navigation axes in the corner</source>
+        <translation>Mostrar os eixos de navegação no canto</translation>
+    </message>
+    <message>
+        <source>Orthographic camera (no perspective)</source>
+        <translation>Câmara ortográfica (sem perspetiva)</translation>
+    </message>
+    <message>
+        <source>3D view</source>
+        <translation>Vista 3D</translation>
+    </message>
+    <message>
         <source>Preferences</source>
         <translation>Preferências</translation>
     </message>
@@ -177,6 +301,70 @@
 </context>
 <context>
     <name>LoadCasePanel</name>
+    <message>
+        <source>Study</source>
+        <translation>Estudo</translation>
+    </message>
+    <message>
+        <source>Mesh and solver</source>
+        <translation>Malha e solver</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>Avançado</translation>
+    </message>
+    <message>
+        <source>Show every parameter</source>
+        <translation>Mostrar todos os parâmetros</translation>
+    </message>
+    <message>
+        <source>Search parameter (⌘F)</source>
+        <translation>Procurar parâmetro (⌘F)</translation>
+    </message>
+    <message>
+        <source>The plastic of the part, from the material library.</source>
+        <translation>O plástico da peça, da biblioteca de materiais.</translation>
+    </message>
+    <message>
+        <source>Edge length of the tetrahedra: smaller is more accurate and slower.</source>
+        <translation>Comprimento da aresta dos tetraedros: mais pequeno é mais exato e mais lento.</translation>
+    </message>
+    <message>
+        <source>Element order</source>
+        <translation>Ordem dos elementos</translation>
+    </message>
+    <message>
+        <source>Quadratic elements bend correctly; linear ones are stiffer but quicker.</source>
+        <translation>Os elementos quadráticos fletem corretamente; os lineares são mais rígidos, mas mais rápidos.</translation>
+    </message>
+    <message>
+        <source>Quadratic</source>
+        <translation>Quadráticos</translation>
+    </message>
+    <message>
+        <source>Linear</source>
+        <translation>Lineares</translation>
+    </message>
+    <message>
+        <source>Critical points</source>
+        <translation>Pontos críticos</translation>
+    </message>
+    <message>
+        <source>How many weakest points the results list.</source>
+        <translation>Quantos pontos mais fracos aparecem na lista dos resultados.</translation>
+    </message>
+    <message>
+        <source>Back to the default value</source>
+        <translation>Voltar ao valor por omissão</translation>
+    </message>
+    <message>
+        <source>E along the bead {0} · across layers {1} · strength in Z {2}</source>
+        <translation>E ao longo do cordão {0} · entre camadas {1} · resistência em Z {2}</translation>
+    </message>
+    <message>
+        <source>Not calibrated: indicative values.</source>
+        <translation>Não calibrado: valores indicativos.</translation>
+    </message>
     <message>
         <source>Material: {0}</source>
         <translation>Material: {0}</translation>
@@ -757,6 +945,117 @@ Deslocamento {3}
     <message>
         <source>Type a value.</source>
         <translation>Escreva um valor.</translation>
+    </message>
+</context>
+<context>
+    <name>HomePage</name>
+    <message>
+        <source>FEA3D</source>
+        <translation>FEA3D</translation>
+    </message>
+    <message>
+        <source>Strength of FDM printed parts: open a 3MF project saved by Bambu Studio or Orca Slicer, put supports and loads on it and calculate.</source>
+        <translation>Resistência de peças impressas em FDM: abre um projeto 3MF gravado pelo Bambu Studio ou pelo Orca Slicer, põe-lhe apoios e cargas e calcula.</translation>
+    </message>
+    <message>
+        <source>Open 3MF…</source>
+        <translation>Abrir 3MF…</translation>
+    </message>
+    <message>
+        <source>Tutorial</source>
+        <translation>Tutorial</translation>
+    </message>
+    <message>
+        <source>Recent projects</source>
+        <translation>Projetos recentes</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Limpar</translation>
+    </message>
+    <message>
+        <source>No recent projects yet.</source>
+        <translation>Ainda não há projetos recentes.</translation>
+    </message>
+</context>
+<context>
+    <name>ResultsLegend</name>
+    <message>
+        <source>Colour shows</source>
+        <translation>A cor mostra</translation>
+    </message>
+</context>
+<context>
+    <name>HeightSlider</name>
+    <message>
+        <source>Cut the part at a height to see inside</source>
+        <translation>Cortar a peça a uma altura para ver o interior</translation>
+    </message>
+</context>
+<context>
+    <name>ShortcutsDialog</name>
+    <message>
+        <source>Keyboard shortcuts</source>
+        <translation>Atalhos de teclado</translation>
+    </message>
+    <message>
+        <source>Command</source>
+        <translation>Comando</translation>
+    </message>
+    <message>
+        <source>Keys</source>
+        <translation>Teclas</translation>
+    </message>
+    <message>
+        <source>Turn the view</source>
+        <translation>Rodar a vista</translation>
+    </message>
+    <message>
+        <source>Drag</source>
+        <translation>Arrastar</translation>
+    </message>
+    <message>
+        <source>Move the view</source>
+        <translation>Deslocar a vista</translation>
+    </message>
+    <message>
+        <source>Right or middle drag</source>
+        <translation>Arrastar com o botão direito ou do meio</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>Zoom</translation>
+    </message>
+    <message>
+        <source>Scroll</source>
+        <translation>Roda do rato</translation>
+    </message>
+    <message>
+        <source>Pick a face</source>
+        <translation>Escolher uma face</translation>
+    </message>
+    <message>
+        <source>Click</source>
+        <translation>Clique</translation>
+    </message>
+    <message>
+        <source>Add or remove a face</source>
+        <translation>Juntar ou tirar uma face</translation>
+    </message>
+    <message>
+        <source>Shift+click</source>
+        <translation>Shift+clique</translation>
+    </message>
+    <message>
+        <source>Mouse</source>
+        <translation>Rato</translation>
+    </message>
+</context>
+<context>
+    <name>SpeedDial</name>
+    <message>
+        <source>Type a command or a parameter</source>
+        <translation>Escreve um comando ou um parâmetro</translation>
     </message>
 </context>
 </TS>
