@@ -17,14 +17,26 @@ permissions:
   contents: read
 
 jobs:
+  # Pedido 31: the suite in two jobs side by side (calculation, interface), each with the
+  # RVE tables cached between runs, and the numerical regression (tests/regression)
+  # inside the calculation job.
   test:
-    name: ruff + pytest (macOS arm64, Python 3.13)
+    name: ${{ matrix.part }} (macOS arm64, Python 3.13)
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: calculation
+            select: "not gui"
+          - part: interface
+            select: "gui"
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
       QT_QPA_PLATFORM: offscreen
+      FEA3D_CACHE: ${{ github.workspace }}/.fea3d-cache
     steps:
       - uses: actions/checkout@v6
 
@@ -34,11 +46,18 @@ jobs:
           path: ~/Library/Caches/pip
           key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('ambiente/requirements.in') }}
 
+      - name: Cache RVE tables
+        uses: actions/cache@v5
+        with:
+          path: .fea3d-cache
+          key: rve-${{ hashFiles('src/fea3d/core/homogenization/**') }}
+
       # Same script as on Rafael's Mac, so CI also checks that the setup works.
       - name: Install environment (setup_mac.sh)
         run: bash ambiente/setup_mac.sh "$RUNNER_TEMP/venv"
 
       - name: Ruff
+        if: matrix.part == 'calculation'
         run: |
           source "$RUNNER_TEMP/venv/bin/activate"
           ruff check .
@@ -47,4 +66,4 @@ jobs:
       - name: Pytest
         run: |
           source "$RUNNER_TEMP/venv/bin/activate"
-          pytest
+          pytest -m "${{ matrix.select }}" -o faulthandler_timeout=600 --durations=15

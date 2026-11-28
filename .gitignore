@@ -25,3 +25,6 @@ amostras/
 /*.stl
 /*.png
 /*.vtu
+
+# PlatformIO build output (firmware/)
+.pio/

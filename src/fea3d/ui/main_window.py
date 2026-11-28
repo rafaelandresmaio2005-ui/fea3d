@@ -632,6 +632,7 @@ class MainWindow(QMainWindow):
         central = self.docks.setCentralWidget(self.view_dock)
         self.project_tree = QTreeWidget()
         self.project_tree.setHeaderHidden(True)
+        self.project_tree.setObjectName("projectTree")
         self.project_tree.itemSelectionChanged.connect(self._object_selected)
         self.project_dock = self._dock("project", self.project_tree)
         left = self.docks.addDockWidget(
@@ -672,6 +673,7 @@ class MainWindow(QMainWindow):
         self.comparison_dialog = None
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
+        self.log.setObjectName("log")
         self.log_dock = self._dock("log", self.log)
         self.docks.addDockWidget(QtAds.DockWidgetArea.BottomDockWidgetArea, self.log_dock, central)
         self._build_menus()

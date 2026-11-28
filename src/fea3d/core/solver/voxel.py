@@ -150,15 +150,26 @@ def hex_mesh(grid: VoxelGrid, min_fraction: float = MIN_FRACTION) -> HexMesh:
     return HexMesh(nodes, inverse.reshape(-1, 8), voxels, sizes)
 
 
-def voxel_stiffness(grid: VoxelGrid, mesh: HexMesh, bead_stiffness: np.ndarray) -> np.ndarray:
-    """(M, 6, 6) global stiffness of each brick, from the bead material in bead axes."""
+def voxel_stiffness(
+    grid: VoxelGrid, mesh: HexMesh, bead_stiffness: np.ndarray, bond: np.ndarray | None = None
+) -> np.ndarray:
+    """(M, 6, 6) global stiffness of each brick, from the bead material in bead axes.
+
+    ``bond`` (pedido 35), the degree of healing of each voxel's layer interface (per row
+    of ``grid``), softens the terms across the layers (:func:`healing.bond_stiffness`).
+    """
     bead = np.asarray(bead_stiffness, dtype=float)
     rows = mesh.voxels
     aligned = rotate_stiffness(bead, rotation_about_z(np.degrees(grid.angle[rows])))
     spread = in_plane_average(bead)
     c = grid.coherence[rows][:, None, None]
     fraction = np.minimum(grid.fraction[rows], MAX_FRACTION)[:, None, None]
-    return fraction * (c * aligned + (1 - c) * spread)
+    stiffness = fraction * (c * aligned + (1 - c) * spread)
+    if bond is not None:
+        from fea3d.core.thermal.healing import bond_stiffness
+
+        stiffness = bond_stiffness(stiffness, np.asarray(bond)[rows])
+    return stiffness
 
 
 # ----- element matrices -----

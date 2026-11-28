@@ -298,6 +298,41 @@ A versão de referência da especificação é a online, editável: https://clau
   - Ícones Lucide (ISC): `ui/icons.py` usa o SVG de `ui/assets/lucide` para cada ícone com equivalente (pasta, procurar, casa, avisos…). Os apoios, os roletes e a pressão continuam desenhos do FEA3D, porque o Lucide não tem esses símbolos. Sem os ficheiros, ficam os desenhos próprios, no mesmo estilo.
   - Falta rever no Mac, como diz o pedido.
 
+- **Regressão numérica e CI (pedido 31, marco MVP2):**
+  - `tests/regression` calcula números que resumem cada etapa e compara-os com `tests/regression/golden.yaml`:
+    - flecha da viga (pedido 03/13);
+    - placa com furo e cilindro de Lamé (15);
+    - barra N2 contra N1 (24);
+    - rigidez do gyroid a 30 % (11);
+    - coeficiente de segurança de Tsai-Wu (14);
+    - o pipeline N1 inteiro na caixa de teste (13–20 e 27).
+  - Tolerâncias: 1e-6 nas etapas determinísticas e 5 % no pipeline N1, porque a malha do fTetWild não se repete exatamente. Duas corridas seguidas dão os mesmos valores.
+  - Depois de uma mudança intencional: `FEA3D_UPDATE_GOLDEN=1 pytest tests/regression`, e rever a diferença do `golden.yaml` no commit.
+  - O CI (GitHub Actions, macOS arm64) corre em dois trabalhos lado a lado: cálculo (com o ruff e a regressão) e interface. Cada um tem 45 min, guarda as tabelas RVE em cache entre corridas, e lista os 15 testes mais lentos.
+
+- **Firmware da bancada (pedido 32):** `firmware/bancada` (PlatformIO, ESP32 DevKit, Arduino).
+  - Liga o HX711 da célula de carga ao DOUT GPIO16 e ao SCK GPIO17 (RATE a VCC para 80 leituras/s). Um encoder linear em quadratura, opcional, liga-se ao GPIO32/33 para o deslocamento. Nenhum pino de arranque é usado.
+  - O HX711 é lido diretamente, sem bibliotecas de fora. A calibração fica na memória flash (NVS).
+  - Pela porta USB (115200 baud): `T` tara, `C <gramas>` calibra com uma massa conhecida, `E <mm>` mm por passo do encoder, `Z` zera o deslocamento, `S`/`P` começa e para de enviar, `I` mostra a informação. Cada leitura chega como `D,<ms>,<bruto>,<força N>,<deslocamento mm>`.
+  - Compila (`pio run` em `firmware/bancada`). Falta o critério do pedido: montar a bancada e confirmar a leitura com massas conhecidas.
+
+- **Aquisição e análise de ensaios (pedido 33):** `fea3d.lab` e o comando `fea3d-tests`.
+  - `fea3d-tests record /dev/cu.usbserial-… ensaio.csv --tare` grava força e deslocamento até o provete partir (a força cai abaixo de metade do pico). Precisa do pyserial, já acrescentado ao `requirements.in`.
+  - `fea3d-tests analyse a.csv b.csv … --width 5 --thickness 2 --gauge 25 [--yaml resumo.yaml]` dá, por provete, o módulo (declive entre 0,05 % e 0,25 % de extensão, como na ISO 527-1), a resistência e a extensão na rotura. Para o conjunto dá a média, o desvio-padrão, o coeficiente de variação e o valor característico média − k·s (fractil de 5 %, EN 1990 anexo D, Vx desconhecido; k = 2,33 com 5 provetes).
+  - O deslocamento da bancada inclui as folgas e a deformação das amarras. Para o módulo verdadeiro é preciso medir o deslocamento só no comprimento de referência, com um extensómetro.
+
+- **Modelo térmico simplificado (pedido 34):** `fea3d.core.thermal.model`.
+  - Volumes finitos sobre os voxels do G-code (pedido 23). Cada voxel é uma temperatura, com a capacidade térmica do seu plástico. Há condução pela face partilhada com os vizinhos, convecção nas faces sem vizinho ativo (o `h` inclui a ventoinha) e contacto com a cama na primeira camada.
+  - Ativação ao ritmo do G-code: cada voxel nasce à temperatura do bico quando o bico lá passa. O tempo vem dos segmentos que extrudem, à sua velocidade. Faltam as viagens e as acelerações, por isso os tempos saem um pouco curtos; `deposition_times(..., total=...)` acerta-os pela estimativa do slicer.
+  - Passo explícito, o maior estável (cerca de 0,3 s para voxels de 0,5 × 0,5 × 0,2 mm em PLA). Cada passo é um produto esparso, sem sistema a resolver quando os voxels ativos mudam.
+  - **Critério do pedido:** reproduz o arrefecimento de um voxel no ar (exponencial, 0,1 %) e o de uma coluna de 50 camadas pela cama (solução em série da placa 1-D, 2 %).
+  - As propriedades do PLA (condutividade, calor específico, Tg) e os coeficientes de convecção são indicativos.
+
+- **Cicatrização e ligação entre camadas (pedido 35):** `fea3d.core.thermal.healing` e o comando `fea3d-thermal placa.gcode.3mf [--vtu saída.vtp]`.
+  - O grau de cicatrização χ da interface debaixo de cada voxel é (∫ dt / t_rep(T))^¼, até 1, só acima de Tg. A temperatura da interface é a média das duas camadas. t_rep(T) = t_ref · a_T, com a_T de WLF ou de Arrhenius (modelo de reptação de de Gennes e Wool & O'Connor).
+  - χ entra no material: a resistência entre camadas (Zt e corte em Z) é multiplicada por χ, e a rigidez em Z por s0 + (1 − s0)·χ (s0 = 0,8: uma má ligação perde resistência muito antes de perder rigidez). O N2 já aceita χ por voxel (`voxel_stiffness(..., bond=χ)`).
+  - Os parâmetros (t_rep = 0,05 s a 220 °C, constantes de WLF, s0) são indicativos até à calibração do pedido 36.
+
 ## Instalar o ambiente
 
 Requer um Mac com Apple Silicon, macOS 15 ou mais recente e Homebrew.

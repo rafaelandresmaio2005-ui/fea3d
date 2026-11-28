@@ -160,8 +160,8 @@ class LoadCasePanel(QWidget):
         self.notices_elsewhere = False
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(8, 8, 8, 8)
-        layout.setSpacing(8)
+        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setSpacing(12)
         self.search = ParameterSearch(self.parameter_rows)
         layout.addWidget(self.search)
 

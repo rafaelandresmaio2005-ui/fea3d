@@ -44,6 +44,8 @@ dependencies = [
     # Reports
     "weasyprint",
     "jinja2",
+    # Test bench (pedido 33)
+    "pyserial",
 ]
 
 [project.scripts]
@@ -58,6 +60,8 @@ fea3d-gcode = "fea3d.core.slicer.gcode_reader:main"
 fea3d-profiles = "fea3d.core.slicer.profiles:main"
 fea3d-voxels = "fea3d.core.geometry.voxelize:main"
 fea3d-report = "fea3d.report:main"
+fea3d-tests = "fea3d.lab.analysis:main"
+fea3d-thermal = "fea3d.core.thermal.healing:main"
 
 [project.gui-scripts]
 fea3d = "fea3d.ui.app:main"

@@ -45,7 +45,7 @@ export DYLD_FALLBACK_LIBRARY_PATH="$BREW_PREFIX/lib${DYLD_FALLBACK_LIBRARY_PATH:
 import importlib
 
 mods = ["PySide6", "PySide6QtAds", "pyvista", "pyvistaqt", "pydantic", "pint", "yaml",
-        "numpy", "scipy", "numba", "pyamg", "trimesh", "manifold3d", "meshio", "lib3mf",
+        "numpy", "scipy", "numba", "pyamg", "trimesh", "manifold3d", "meshio", "lib3mf", "serial",
         "pytetwild", "gmsh", "skfem", "weasyprint", "jinja2", "pytest", "ruff", "fea3d"]
 falhas = []
 for m in mods:

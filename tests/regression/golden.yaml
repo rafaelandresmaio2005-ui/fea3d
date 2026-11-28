@@ -1,0 +1,35 @@
+analytical_cases:
+  plate with hole peak stress at the hole (MPa): 31.693533861065735
+  rel: 1.0e-06
+  thick cylinder hoop stress at mid-radius (MPa): 4.567228250239502
+  thick cylinder inner radial displacement (mm): 0.04736796996238635
+cantilever:
+  analytical: 12.62
+  p2_solver: 12.512470119279433
+  rel: 1.0e-06
+n1_box:
+  mass_g: 0.8470160474925233
+  max_displacement_mm: 0.1391437363627105
+  rel: 0.05
+n1_box_safety:
+  nominal: 5.5820934148211885
+  rel: 0.3
+n2_bar:
+  bending (Z) n1: 1.3348915450499719
+  bending (Z) n2: 1.3273049803099495
+  bending (Z) voxels: 10800.0
+  pulling (X) n1: 0.06710599880021403
+  pulling (X) n2: 0.06740435444166974
+  pulling (X) voxels: 10800.0
+  rel: 1.0e-06
+rve_gyroid_30:
+  Ex: 233.40247178523097
+  Ez: 335.9829683785616
+  Gxz: 130.97500443927817
+  density: 0.29998779296875
+  rel: 1.0e-06
+tsai_wu_pla:
+  rel: 1.0e-09
+  state 0: 2.5
+  state 1: 2.65625
+  state 2: 3.1117863805844657

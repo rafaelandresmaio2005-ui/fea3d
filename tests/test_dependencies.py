@@ -31,6 +31,7 @@ IMPORT_NAMES = {
     "scikit-fem": "skfem",
     "weasyprint": "weasyprint",
     "jinja2": "jinja2",
+    "pyserial": "serial",
     "pytest": "pytest",
     "ruff": "ruff",
 }

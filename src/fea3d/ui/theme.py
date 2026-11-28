@@ -308,6 +308,13 @@ def style_sheet(c: dict[str, str]) -> str:
     QFrame#settingsBox {{
         background: {c["base"]}; border: 1px solid {c["separator"]}; border-radius: 6px;
     }}
+    /* No frames inside frames: lists in a box or a panel sit flat on it */
+    QFrame#settingsBox QTreeView, QFrame#settingsBox QListView {{
+        border: none; background: transparent;
+    }}
+    QTreeWidget#projectTree, QPlainTextEdit#log {{
+        border: none; border-radius: 0; background: {c["window"]};
+    }}
     QFrame#boxHeader {{
         background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
             stop:0 {c["title_top"]}, stop:1 {c["title_bottom"]});

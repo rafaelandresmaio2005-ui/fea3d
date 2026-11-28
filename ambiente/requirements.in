@@ -32,6 +32,9 @@ scikit-fem
 weasyprint
 jinja2
 
+# Bancada de ensaios (pedido 33): porta série do ESP32
+pyserial
+
 # Testes e qualidade
 pytest
 ruff
