@@ -35,8 +35,9 @@ class Preferences:
     theme: str = "dark"
     decimal: str = "system"
     units: dict[str, str] = field(default_factory=lambda: dict(INTERNAL_UNITS))
-    #: 3D view: the navigation gizmo in the corner, and a camera without perspective.
-    navigator: bool = True
+    #: 3D view: the navigation gizmo in the corner (off: the plate already shows the
+    #: axes, and two sets of them looked mechanical), and a camera without perspective.
+    navigator: bool = False
     orthographic: bool = False
 
     def with_unit(self, kind: str, unit: str) -> "Preferences":
@@ -98,7 +99,7 @@ def load_preferences(settings: QSettings | None = None) -> Preferences:
         theme=theme if theme in THEMES else defaults.theme,
         decimal=decimal if decimal in DECIMALS else defaults.decimal,
         units=units,
-        navigator=settings.value("view/navigator", defaults.navigator, type=bool),
+        navigator=settings.value("view/axes_gizmo", defaults.navigator, type=bool),
         orthographic=settings.value("view/orthographic", defaults.orthographic, type=bool),
     )
 
@@ -110,6 +111,6 @@ def save_preferences(preferences: Preferences, settings: QSettings | None = None
     settings.setValue("decimal", preferences.decimal)
     for kind, unit in preferences.units.items():
         settings.setValue(f"units/{kind}", unit)
-    settings.setValue("view/navigator", preferences.navigator)
+    settings.setValue("view/axes_gizmo", preferences.navigator)
     settings.setValue("view/orthographic", preferences.orthographic)
     settings.sync()

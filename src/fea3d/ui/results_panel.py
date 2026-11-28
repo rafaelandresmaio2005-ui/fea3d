@@ -243,11 +243,24 @@ class ResultsPanel(QWidget):
             "top_bottom": self.tr("top/bottom"),
             "infill": self.tr("infill"),
         }
+        modes = self.mode_names()
         for k, point in enumerate(self.summary.get("critical_points", []), start=1):
             sf = self._number(point["safety_factor"], 2)
             region = regions.get(point["region"], point["region"])
-            self.critical.addItem(f"{k}. SF {sf} - {region} - {point['mode']}")
+            mode = modes.get(point["mode"], point["mode"])
+            self.critical.addItem(f"{k}.  {sf}  ·  {region}, {mode}")
         self.critical.blockSignals(False)
+
+    def mode_names(self) -> dict[str, str]:
+        """How a point fails (the names the failure criterion writes), in words."""
+        return {
+            "along the bead": self.tr("along the bead"),
+            "across the bead": self.tr("across the bead"),
+            "between layers (Z)": self.tr("layers pulling apart"),
+            "shear 2-3 (between layers)": self.tr("layers sliding across the bead"),
+            "shear 1-3 (between layers)": self.tr("layers sliding along the bead"),
+            "shear in the layer": self.tr("shear in the layer"),
+        }
 
     def _number(self, value: float, digits: int) -> str:
         return f"{value:.{digits}f}".replace(".", self.preferences.decimal_point())
@@ -338,7 +351,6 @@ class ResultsPanel(QWidget):
         values = data.point_data[key] if FIELDS[key][1] else data.cell_data[key]
         # Length and stress units are linear: one factor converts them all.
         display = values if kind is None else values * self.preferences.to_display(1.0, kind)
-        name = self.field_names()[key]
         unit = "" if kind is None else f" ({self.preferences.units[kind]})"
         if FIELDS[key][1]:
             data.point_data["shown"] = display
@@ -357,9 +369,33 @@ class ResultsPanel(QWidget):
             clim=limits,
             name="results",
             show_edges=False,
-            scalar_bar_args={"title": name + unit},
+            scalar_bar_args=self._bar(unit.strip(" ()") or " "),
+            ambient=0.25,
+            diffuse=0.8,
+            specular=0.1,
         )
         self.plotter.render()
+
+    def _bar(self, title: str) -> dict:
+        """A slim colour bar at the bottom, clear of the axes in the corner. Its name is
+        in the legend ("Colour shows"), so the bar keeps only the numbers and the unit."""
+        return {
+            "title": title,
+            "vertical": False,
+            "position_x": 0.3,
+            "position_y": 0.04,
+            "width": 0.4,
+            "height": 0.06,
+            "n_labels": 5,
+            "fmt": "%.3g",
+            "title_font_size": 13,
+            "label_font_size": 11,
+            "font_family": "arial",
+            # Over the print plate, which is dark in both themes.
+            "color": "#e8eaea",
+            "bold": False,
+            "shadow": False,
+        }
 
     def show_critical(self, row: int) -> None:
         points = self.summary.get("critical_points", [])

@@ -4,6 +4,18 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>between {0} and {1}</source>
+        <translation>entre {0} e {1}</translation>
+    </message>
+    <message>
+        <source>Moves at most {0}</source>
+        <translation>Desloca-se no máximo {0}</translation>
+    </message>
+    <message>
+        <source>Stress up to {0}</source>
+        <translation>Tensão até {0}</translation>
+    </message>
+    <message>
         <source>Export PDF report…</source>
         <translation>Exportar relatório PDF…</translation>
     </message>
@@ -685,6 +697,30 @@
 <context>
     <name>ResultsPanel</name>
     <message>
+        <source>along the bead</source>
+        <translation>ao longo do cordão</translation>
+    </message>
+    <message>
+        <source>across the bead</source>
+        <translation>através do cordão</translation>
+    </message>
+    <message>
+        <source>layers pulling apart</source>
+        <translation>camadas a descolar</translation>
+    </message>
+    <message>
+        <source>layers sliding across the bead</source>
+        <translation>camadas a escorregar através do cordão</translation>
+    </message>
+    <message>
+        <source>layers sliding along the bead</source>
+        <translation>camadas a escorregar ao longo do cordão</translation>
+    </message>
+    <message>
+        <source>shear in the layer</source>
+        <translation>corte na camada</translation>
+    </message>
+    <message>
         <source>Load case</source>
         <translation>Caso de carga</translation>
     </message>
@@ -1009,7 +1045,7 @@ Deslocamento {3}
     </message>
     <message>
         <source>Drag to turn · scroll to zoom · Shift+click adds faces</source>
-        <translation>Arrastar roda · scroll faz zoom · Shift+clique junta faces</translation>
+        <translation>Arraste para rodar, use a roda para aproximar e Shift+clique para juntar faces</translation>
     </message>
 </context>
 <context>
@@ -1148,6 +1184,10 @@ Deslocamento {3}
 </context>
 <context>
     <name>ResultsLegend</name>
+    <message>
+        <source>Safety factor</source>
+        <translation>Coeficiente de segurança</translation>
+    </message>
     <message>
         <source>Colour shows</source>
         <translation>A cor mostra</translation>

@@ -156,6 +156,8 @@ class LoadCasePanel(QWidget):
         self._timer.timeout.connect(self._poll)
         self._counters = dict.fromkeys(SUPPORT_KINDS + LOAD_KINDS, 0)
         self._next_uid = 1
+        #: The window shows the problems as notices (then this panel only says "ready").
+        self.notices_elsewhere = False
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
@@ -273,12 +275,16 @@ class LoadCasePanel(QWidget):
         spin.setMinimumWidth(60)
         return spin
 
+    def material_name(self, material) -> str:
+        """The material's short name (its uncalibrated note shows under the list)."""
+        return material.name.split(" (")[0]
+
     def _load_materials(self) -> None:
         from fea3d.core.materials.library import load_library
 
         self.materials = {m.id: m for m in load_library()}
         for material in self.materials.values():
-            self.material.addItem(material.name, material.id)
+            self.material.addItem(self.material_name(material), material.id)
 
     # ----- texts -----
 
@@ -714,6 +720,8 @@ class LoadCasePanel(QWidget):
         problems = self.problems()
         self.check_label.setText(problems[0] if problems else self.tr("Ready to calculate."))
         self.check_label.setProperty("ok", not problems)
+        # In the window the problems are notices over the 3D view: not twice.
+        self.check_label.setVisible(not problems or not self.notices_elsewhere)
         self.check_label.style().unpolish(self.check_label)
         self.check_label.style().polish(self.check_label)
         running = self.job is not None and self.job.state is JobState.RUNNING

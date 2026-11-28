@@ -77,10 +77,22 @@ from fea3d.ui.theme import (
 )
 from fea3d.ui.tutorial import SETTINGS_KEY, Tutorial
 
+#: Where the panel layout is kept (v2: the fixed sidebar; older layouts are not reused).
+LAYOUT_KEY = "layout/v2"
 #: Part, selected faces, supports, loads.
 MARK_COLOURS = ["#cfd3d4", "#ff6f00", "#2f80ed", "#d01b1b"]
 CLICK_TOLERANCE_PX = 4
 FACE_ANGLE_DEG = 20.0
+#: How much more than VTK's own fit the part fills the view.
+FIT_ZOOM = 1.45
+#: Lighting of the part: soft, a little sheen, and a thin outline so its shape reads.
+PART_LOOK = {
+    "ambient": 0.25,
+    "diffuse": 0.8,
+    "specular": 0.15,
+    "specular_power": 20,
+    "silhouette": {"color": "#3a3f41", "line_width": 1.2, "feature_angle": 35},
+}
 #: Supports and loads drawn on the part.
 SYMBOL_COLOURS = {"support": "#2f80ed", "load": "#d01b1b"}
 #: Axis colours of the plate (X, Y, Z), as in the slicers.
@@ -143,7 +155,7 @@ class View3D(QWidget):
         bar.addWidget(self.hint)
         layout.addWidget(self.bar)
         self.plotter = QtInteractor(self)
-        self.plotter.add_axes()
+        # The axes are drawn once, at the plate's corner (as in the slicers).
         layout.addWidget(self.plotter.interactor)
         self.navigator = None
         self.notifications = NotificationArea(self)
@@ -198,9 +210,10 @@ class View3D(QWidget):
     # ----- camera -----
 
     def fit(self) -> None:
-        """Zoom to the part (not the whole plate)."""
+        """Zoom to the part (not the whole plate), filling most of the view."""
         if self.mesh is not None:
             self.plotter.reset_camera(bounds=self.mesh.bounds)
+            self.plotter.camera.zoom(FIT_ZOOM)
         else:
             self.plotter.reset_camera()
         self.plotter.render()
@@ -267,6 +280,7 @@ class View3D(QWidget):
             show_scalar_bar=False,
             smooth_shading=False,
             name="part",
+            **PART_LOOK,
         )
         self.draw_plate()
         self.plotter.view_isometric(render=False)
@@ -591,6 +605,15 @@ class MainWindow(QMainWindow):
         flags = QtAds.CDockManager.eConfigFlag
         QtAds.CDockManager.setConfigFlag(flags.OpaqueSplitterResize, True)
         QtAds.CDockManager.setConfigFlag(flags.HideSingleCentralWidgetTitleBar, True)
+        # A fixed sidebar, as the slicers have, not an IDE: no close, float or tab-list
+        # buttons on the panels (they open and close from View > Panels).
+        for flag in (
+            flags.DockAreaHasCloseButton,
+            flags.DockAreaHasUndockButton,
+            flags.DockAreaHasTabsMenuButton,
+            flags.ActiveTabHasCloseButton,
+        ):
+            QtAds.CDockManager.setConfigFlag(flag, False)
         # Home and the panels share the centre; the tabs on top switch between them.
         self.pages = QStackedWidget()
         self.home = HomePage(self.settings)
@@ -619,6 +642,7 @@ class MainWindow(QMainWindow):
         self.load_panel.edit_requested.connect(self.edit_condition)
         self.load_panel.highlighted.connect(lambda _: self._refresh_marks())
         self.load_panel.failed.connect(self._analysis_failed)
+        self.load_panel.notices_elsewhere = True
         self.condition_dialog = ConditionDialog(self.load_panel, self)
         self.condition_dialog.preview_changed.connect(self._draw_preview)
         self.condition_dialog.closed.connect(self._condition_closed)
@@ -653,9 +677,12 @@ class MainWindow(QMainWindow):
         self._build_menus()
         self._build_topbar()
         self.apply_preferences(self.preferences, save=False)
-        state = self.settings.value("layout")
+        state = self.settings.value(LAYOUT_KEY)
         if isinstance(state, QByteArray) and not state.isEmpty():
             self.docks.restoreState(state)
+        else:  # first start: a narrow project list over the study, no log
+            self.log_dock.toggleView(False)
+            self.docks.setSplitterSizes(left, [150, 700])
         self.results_dock.toggleView(False)  # there are no results yet
         self.statusBar()
         self.shortcut_guard = ShortcutGuard(self.view, self)
@@ -674,7 +701,10 @@ class MainWindow(QMainWindow):
         if area is not None:  # panels follow the width of the dock, without scrolling sideways
             area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
             area.setFrameShape(QFrame.Shape.NoFrame)
-        dock.setFeature(QtAds.CDockWidget.DockWidgetFeature.DockWidgetClosable, name != "view")
+        features = QtAds.CDockWidget.DockWidgetFeature
+        dock.setFeature(features.DockWidgetClosable, name != "view")
+        dock.setFeature(features.DockWidgetFloatable, False)
+        dock.setFeature(features.DockWidgetMovable, False)
         return dock
 
     def _action(self, slot, keys=(), checkable: bool = False, menu: QMenu | None = None):
@@ -1376,14 +1406,44 @@ class MainWindow(QMainWindow):
     def _update_legend(self) -> None:
         panel = self.results_panel
         self._field_changed_quietly(panel.field.currentIndex())
-        lines = panel.summary_label.text().split("\n")[:3]
-        self.view.legend.summary.setText("\n".join(lines))
+        self._fill_legend()
         if panel.grid is not None:
             low, high = panel.grid.bounds[4], panel.grid.bounds[5]
             slider = self.view.height_slider
             slider.format = lambda z: self.preferences.format(z, "length", 3)
             slider.set_range(low, high)
         self.view.place_overlays()
+
+    def _fill_legend(self) -> None:
+        """The answer in the legend: the safety factor big, its range, the two maxima."""
+        legend, summary, p = self.view.legend, self.results_panel.summary, self.preferences
+
+        def number(value: float) -> str:
+            return f"{value:.2f}".replace(".", p.decimal_point())
+
+        sf = summary.get("safety_factor")
+        legend.value.setText("–" if not sf else number(sf["nominal"]))
+        legend.range.setText(
+            ""
+            if not sf
+            else self.tr("between {0} and {1}").format(number(sf["low"]), number(sf["high"]))
+        )
+        lines = []
+        if "max_displacement_mm" in summary:
+            lines.append(
+                self.tr("Moves at most {0}").format(
+                    p.format(summary["max_displacement_mm"], "length", 3)
+                )
+            )
+        if "max_von_mises_mpa" in summary:
+            lines.append(
+                self.tr("Stress up to {0}").format(
+                    p.format(summary["max_von_mises_mpa"], "stress", 3)
+                )
+            )
+        legend.summary.setText("\n".join(lines))
+        # The panel keeps the controls; the numbers are said once, here.
+        self.results_panel.summary_label.setVisible(False)
 
     def _cut_at_height(self, percent: int) -> None:
         panel = self.results_panel
@@ -1530,7 +1590,7 @@ class MainWindow(QMainWindow):
         QApplication.instance().removeEventFilter(self.shortcut_guard)
         self.speed_dial.hide()
         self.condition_dialog.close()
-        self.settings.setValue("layout", self.docks.saveState())
+        self.settings.setValue(LAYOUT_KEY, self.docks.saveState())
         self.settings.sync()
         self.view.plotter.close()
         super().closeEvent(event)

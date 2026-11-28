@@ -188,7 +188,7 @@ A versão de referência da especificação é a online, editável: https://clau
   - Aparece na primeira vez que a app abre, e depois em Ajuda › Tutorial.
 
 - **Aspeto ao estilo dos slicers (pedido do Rafael, 23 nov. 2026):**
-  - Cores, tamanhos e disposição inspirados no Orca Slicer e no Bambu Studio: verde-azulado para o que está ativo, laranja para a seleção, painéis brancos (claro) ou carvão (escuro).
+  - Cores, tamanhos e disposição inspirados no Orca Slicer e no Bambu Studio: índigo para o que está ativo (era verde-azulado; mudado a pedido do Rafael a 28 nov. 2026), laranja para a seleção, painéis brancos (claro) ou carvão (escuro).
   - Barra de topo escura com abrir, preferências, os separadores **Preparar / Resultados** e o botão **Calcular** arredondado à direita.
   - Vista 3D com a peça sobre uma placa de impressão (grelha de 10 mm, eixos X/Y/Z no canto) e uma barra de vistas: isométrica, cima, frente, lado, enquadrar e limpar a seleção.
   - Só o aspeto é inspirado no Orca: nenhum código nem ícone dele (AGPL) foi copiado.

@@ -1,6 +1,7 @@
 """The app's dark (default) and light themes, in the style of the slicers (Orca Slicer,
-Bambu Studio): white or charcoal panels, teal accent, orange for what is selected, a dark
-bar of tabs on top and a rounded teal button to calculate.
+Bambu Studio): white or charcoal panels, an indigo accent (chosen by Rafael, 28 Nov
+2026), orange for what is selected, a dark bar of tabs on top and a rounded indigo button
+to calculate.
 
 Only the look is borrowed (colours, sizes, layout); the style sheet below is our own.
 Fusion style, a palette and a style sheet, including the dock panels of QtAds.
@@ -38,16 +39,16 @@ LIGHT = {
     "button": "#dfdfdf",
     "button_hover": "#d4d4d4",
     "button_down": "#cecece",
-    "accent": "#009688",
-    "accent_hover": "#26a69a",
-    "accent_down": "#00796b",
+    "accent": "#4f46e5",
+    "accent_hover": "#6366f1",
+    "accent_down": "#4338ca",
     "secondary": "#ff6f00",
     "error": "#d01b1b",
     "ok": "#1a8439",
     "separator": "#eeeeee",
     "border": "#dbdbdb",
-    "item_checked": "#bfe1de",
-    "focus_bg": "#e5f0ee",
+    "item_checked": "#e0e7ff",
+    "focus_bg": "#eef2ff",
     "title_top": "#f8f8f8",
     "title_bottom": "#f1f1f1",
     "topbar": "#3b4446",
@@ -67,16 +68,16 @@ DARK = {
     "button": "#3e3e45",
     "button_hover": "#4d4d54",
     "button_down": "#54545b",
-    "accent": "#00675b",
-    "accent_hover": "#008172",
-    "accent_down": "#00574d",
+    "accent": "#4f46e5",
+    "accent_hover": "#6366f1",
+    "accent_down": "#4338ca",
     "secondary": "#d15b00",
     "error": "#bb2a3a",
     "ok": "#73dc67",
     "separator": "#4c4c55",
     "border": "#4a4a51",
-    "item_checked": "#223c3c",
-    "focus_bg": "#283232",
+    "item_checked": "#2e2b5f",
+    "focus_bg": "#26254a",
     "title_top": "#36363c",
     "title_bottom": "#36363b",
     "topbar": "#232326",
@@ -341,6 +342,12 @@ def style_sheet(c: dict[str, str]) -> str:
         background: {c["window"]}; border: 1px solid {c["border"]}; border-radius: 6px;
     }}
     QLabel#legendSummary {{ color: {c["label"]}; }}
+    QLabel#heroCaption {{
+        color: {c["muted"]}; font-size: {TYPE["caption"] + 1}px; font-weight: 600;
+    }}
+    QLabel#heroValue {{
+        color: {c["text"]}; font-size: {TYPE["display"] + 6}px; font-weight: 700;
+    }}
     QSlider::groove:vertical {{ width: 4px; background: {c["button"]}; border-radius: 2px; }}
     QSlider::add-page:vertical {{ background: {c["accent"]}; border-radius: 2px; }}
     QSlider::handle:vertical {{

@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QToolButton, QVBoxLay
 
 from fea3d.ui.icons import icon
 
-LEVEL_COLOURS = {"info": "#009688", "warning": "#ff6f00", "error": "#d01b1b"}
+LEVEL_COLOURS = {"info": "#4f46e5", "warning": "#ff6f00", "error": "#d01b1b"}
 LEVEL_ICONS = {"info": "info", "warning": "warning", "error": "warning"}
 
 
