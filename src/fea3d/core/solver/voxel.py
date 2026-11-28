@@ -24,13 +24,18 @@ the same way). Voxel faces are axis-aligned, so a sliding support holds the one
 displacement component normal to each face. Parts of the voxel model not connected to
 any support (stray voxels) are held still and noted.
 
-The system is solved directly when small, else by conjugate gradients with smoothed-
-aggregation AMG and the rigid motions as near-null space, as in N1.
+The system is solved directly when small. Big ones (pedido 25: up to ~3 million bricks
+on an 18 GB laptop) by conjugate gradients in double precision on an element-by-element
+operator (no assembled matrix in double precision: it would not fit), preconditioned by
+smoothed-aggregation multigrid (pyamg, rigid motions as near-null space) built on the
+matrix assembled in single precision as 3 x 3 node blocks, and cycled on all cores
+(:mod:`fea3d.core.solver.multigrid`).
 """
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+import numba
 import numpy as np
 import pyamg
 import scipy.sparse as sp
@@ -40,6 +45,7 @@ import trimesh
 
 from fea3d.core.geometry.voxelize import VoxelGrid
 from fea3d.core.materials.elasticity import in_plane_average, rotate_stiffness, rotation_about_z
+from fea3d.core.solver.multigrid import ParallelVCycle
 from fea3d.core.solver.static import (
     DIRECT_LIMIT,
     MAX_ITERATIONS,
@@ -118,9 +124,20 @@ def hex_mesh(grid: VoxelGrid, min_fraction: float = MIN_FRACTION) -> HexMesh:
     if not len(voxels):
         raise SolverError("no voxel has enough plastic to be an element")
     ijk = grid.index[voxels].astype(np.int64)
+    # Corner (i, j, k) as one integer, so that the shared corners are found by a 1-D sort.
+    span = ijk.max(axis=0) + 2
     corner_ijk = ijk[:, None, :] + CORNERS[None, :, :]  # (M, 8, 3)
-    flat = corner_ijk.reshape(-1, 3)
-    unique, inverse = np.unique(flat, axis=0, return_inverse=True)
+    keys = corner_ijk[..., 0] + span[0] * (corner_ijk[..., 1] + span[1] * corner_ijk[..., 2])
+    del corner_ijk
+    unique_keys, inverse = np.unique(keys.ravel(), return_inverse=True)
+    del keys
+    unique = np.column_stack(
+        [
+            unique_keys % span[0],
+            (unique_keys // span[0]) % span[1],
+            unique_keys // (span[0] * span[1]),
+        ]
+    )
     nodes = np.column_stack(
         [
             grid.origin[0] + unique[:, 0] * grid.size,
@@ -189,25 +206,220 @@ def _size_groups(sizes: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return np.unique(rounded, axis=0, return_inverse=True)
 
 
-def assemble(mesh: HexMesh, stiffness: np.ndarray) -> sp.csr_matrix:
-    n = 3 * len(mesh.nodes)
+def node_graph(mesh: HexMesh) -> sp.csr_matrix:
+    """Which nodes share a brick: the sparsity of the matrix, one 3 x 3 block per pair.
+
+    Sorted column indices (int32), so a block is found by bisection.
+    """
+    m, n = len(mesh), len(mesh.nodes)
+    incidence = sp.csr_matrix(
+        (
+            np.ones(mesh.elements.size, dtype=np.int8),
+            mesh.elements.ravel().astype(np.int32),
+            np.arange(0, 8 * m + 1, 8, dtype=np.int64),
+        ),
+        shape=(m, n),
+    )
+    graph = (incidence.T.tocsr() @ incidence).tocsr()
+    graph.sort_indices()
+    graph.indices = graph.indices.astype(np.int32, copy=False)
+    return graph
+
+
+@numba.njit(cache=True)
+def _block_positions(indptr, indices, elements):  # pragma: no cover - compiled
+    """(M, 8, 8) position of block (node a, node b) of each brick in the block arrays."""
+    m = elements.shape[0]
+    where = np.empty((m, 8, 8), dtype=np.int64)
+    for e in range(m):
+        for a in range(8):
+            row = elements[e, a]
+            lo0, hi0 = indptr[row], indptr[row + 1]
+            for b in range(8):
+                col = elements[e, b]
+                lo, hi = lo0, hi0
+                while lo < hi:
+                    mid = (lo + hi) // 2
+                    if indices[mid] < col:
+                        lo = mid + 1
+                    else:
+                        hi = mid
+                where[e, a, b] = lo
+    return where
+
+
+@numba.njit(cache=True)
+def _scatter(data, where, Ke):  # pragma: no cover - compiled
+    for e in range(Ke.shape[0]):
+        for a in range(8):
+            for b in range(8):
+                p = where[e, a, b]
+                for i in range(3):
+                    for j in range(3):
+                        data[p, i, j] += Ke[e, 3 * a + i, 3 * b + j]
+
+
+def assemble(
+    mesh: HexMesh,
+    stiffness: np.ndarray,
+    graph: sp.csr_matrix | None = None,
+    dtype=np.float64,
+):
+    """The stiffness matrix as 3 x 3 blocks (scipy BSR), one block per pair of nodes that
+    share a brick. Element matrices are made in chunks (a matrix product per brick size)
+    and added straight into the blocks, without an intermediate copy of the matrix.
+    ``dtype`` float32 halves the memory of big models (see :func:`solve_voxels`)."""
+    graph = node_graph(mesh) if graph is None else graph
+    n = len(mesh.nodes)
     shapes, group = _size_groups(mesh.sizes)
-    tensors = [shape_tensor(s) for s in shapes]
-    dofs = (3 * mesh.elements[:, :, None] + np.arange(3)).reshape(len(mesh), 24)
-    K = sp.csr_matrix((n, n))
+    tensors = [shape_tensor(s).reshape(36, 576) for s in shapes]
+    data = np.zeros((graph.nnz, 3, 3), dtype=dtype)
     for start in range(0, len(mesh), CHUNK_ELEMENTS):
         part = slice(start, start + CHUNK_ELEMENTS)
-        C, g = stiffness[part], group[part]
-        Ke = np.empty((len(C), 24, 24))
-        for s, P in enumerate(tensors):
-            mine = g == s
+        C, g = stiffness[part].reshape(-1, 36), group[part]
+        Ke = np.empty((len(C), 576))
+        for k, P in enumerate(tensors):
+            mine = g == k
             if mine.any():
-                Ke[mine] = np.einsum("eab,abkl->ekl", C[mine], P)
-        d = dofs[part]
-        rows = np.repeat(d, 24, axis=1).ravel()
-        cols = np.tile(d, (1, 24)).ravel()
-        K = K + sp.csr_matrix((Ke.ravel(), (rows, cols)), shape=(n, n))
-    return K
+                Ke[mine] = C[mine] @ P
+        where = _block_positions(graph.indptr, graph.indices, mesh.elements[part])
+        _scatter(data, where, Ke.reshape(-1, 24, 24))
+    return sp.bsr_matrix((data, graph.indices, graph.indptr), shape=(3 * n, 3 * n))
+
+
+@numba.njit(cache=True)
+def _hold(data, indptr, indices, held):  # pragma: no cover - compiled
+    """Held displacements in place: their rows and columns zero, 1 on the diagonal."""
+    for row in range(indptr.shape[0] - 1):
+        for p in range(indptr[row], indptr[row + 1]):
+            col = indices[p]
+            for i in range(3):
+                for j in range(3):
+                    if held[row, i] or held[col, j]:
+                        data[p, i, j] = 1.0 if (row == col and i == j) else 0.0
+
+
+@numba.njit(parallel=True, cache=True)
+def _element_matvec(elements, colour_start, order, group, Bq, weights, C, x, y):
+    """y += sum_e K_e x_e, with K_e = sum_q w B_q^T C_e B_q, without storing any K_e.
+
+    Elements are taken a colour at a time (bricks of one colour share no node), in
+    parallel within a colour, so the sums into ``y`` never collide."""  # pragma: no cover
+    for c in range(colour_start.shape[0] - 1):
+        for t in numba.prange(colour_start[c], colour_start[c + 1]):
+            e = order[t]
+            g = group[e]
+            ue = np.empty(24)
+            for a in range(8):
+                n = 3 * elements[e, a]
+                ue[3 * a], ue[3 * a + 1], ue[3 * a + 2] = x[n], x[n + 1], x[n + 2]
+            fe = np.zeros(24)
+            eps = np.empty(6)
+            sig = np.empty(6)
+            for q in range(8):
+                for i in range(6):
+                    v = 0.0
+                    for k in range(24):
+                        v += Bq[g, q, i, k] * ue[k]
+                    eps[i] = v
+                for i in range(6):
+                    v = 0.0
+                    for j in range(6):
+                        v += C[e, i, j] * eps[j]
+                    sig[i] = v * weights[g]
+                for k in range(24):
+                    v = 0.0
+                    for i in range(6):
+                        v += Bq[g, q, i, k] * sig[i]
+                    fe[k] += v
+            for a in range(8):
+                n = 3 * elements[e, a]
+                y[n] += fe[3 * a]
+                y[n + 1] += fe[3 * a + 1]
+                y[n + 2] += fe[3 * a + 2]
+
+
+class ElementOperator:
+    """K x of the brick model computed element by element in double precision, with the
+    held displacements as identity rows (as :func:`_hold` does to a stored matrix).
+
+    It stores only the 6 x 6 material of each brick, about a sixth of the assembled
+    matrix, which is what lets big models fit in memory."""
+
+    def __init__(self, mesh: HexMesh, stiffness: np.ndarray, held: np.ndarray):
+        shapes, group = _size_groups(mesh.sizes)
+        self.group = group.astype(np.int64)
+        gauss = [_gauss_b(s) for s in shapes]
+        self.Bq = np.stack([b for b, _ in gauss])
+        self.weights = np.array([w for _, w in gauss])
+        self.C = np.ascontiguousarray(stiffness, dtype=np.float64)
+        self.elements = np.ascontiguousarray(mesh.elements, dtype=np.int64)
+        # Colour of a brick: parity of its corner node's position in x, y and z.
+        corner = mesh.nodes[mesh.elements[:, 0]]
+        steps = np.column_stack([mesh.sizes[:, 0], mesh.sizes[:, 1], np.ones(len(mesh))])
+        if len(mesh):
+            layer = np.searchsorted(np.unique(corner[:, 2]), corner[:, 2])
+            cell = np.round(corner[:, :2] / steps[:, :2]).astype(np.int64)
+            colour = (cell[:, 0] % 2) + 2 * (cell[:, 1] % 2) + 4 * (layer % 2)
+        else:
+            colour = np.zeros(0, dtype=np.int64)
+        self.order = np.argsort(colour, kind="stable").astype(np.int64)
+        self.colour_start = np.searchsorted(colour[self.order], np.arange(9)).astype(np.int64)
+        self.keep = ~held.ravel()
+        self.shape = (3 * len(mesh.nodes), 3 * len(mesh.nodes))
+
+    def raw(self, x: np.ndarray) -> np.ndarray:
+        """K x with no displacement held (for the reactions)."""
+        y = np.zeros(self.shape[0])
+        _element_matvec(
+            self.elements, self.colour_start, self.order, self.group, self.Bq, self.weights,
+            self.C, x, y,
+        )  # fmt: skip
+        return y
+
+    def __matmul__(self, x: np.ndarray) -> np.ndarray:
+        y = self.raw(np.where(self.keep, x, 0.0))
+        return np.where(self.keep, y, x)
+
+
+def _pcg(K, f: np.ndarray, precondition, tol: float, maxiter: int):
+    """Conjugate gradients in float64, preconditioned; ``K`` is anything with ``K @ x``.
+    Returns the solution and the residual norms, the first being |f|."""
+    u = np.zeros_like(f)
+    r = f.copy()
+    z = precondition(r)
+    d = z.copy()
+    rz = r @ z
+    norm0 = float(np.linalg.norm(f))
+    residuals = [norm0]
+    if norm0 == 0:
+        return u, residuals
+    for _ in range(maxiter):
+        Kd = K @ d
+        step = rz / (d @ Kd)
+        u += step * d
+        r -= step * Kd
+        residuals.append(float(np.linalg.norm(r)))
+        if residuals[-1] <= tol * norm0:
+            break
+        z = precondition(r)
+        rz, rz_old = r @ z, rz
+        d *= rz / rz_old
+        d += z
+    return u, residuals
+
+
+def _rows(K: sp.bsr_matrix, nodes: np.ndarray) -> sp.csr_matrix:
+    """A copy of the block rows of ``nodes`` (3 rows each), e.g. before they are held."""
+    starts, ends = K.indptr[nodes], K.indptr[nodes + 1]
+    counts = ends - starts
+    take = np.repeat(starts - np.concatenate([[0], np.cumsum(counts)[:-1]]), counts)
+    take += np.arange(counts.sum())
+    part = sp.bsr_matrix(
+        (K.data[take], K.indices[take], np.concatenate([[0], np.cumsum(counts)])),
+        shape=(3 * len(nodes), K.shape[1]),
+    )
+    return part.tocsr()
 
 
 # ----- faces, supports and loads -----
@@ -215,13 +427,27 @@ def assemble(mesh: HexMesh, stiffness: np.ndarray) -> sp.csr_matrix:
 
 def outer_faces(mesh: HexMesh) -> OuterFaces:
     """Brick faces not shared with another brick."""
-    quads = np.concatenate([mesh.elements[:, list(face)] for face, _ in FACES])
-    normals = np.repeat(np.array([n for _, n in FACES], dtype=float), len(mesh), axis=0)
-    owner = np.tile(np.arange(len(mesh)), len(FACES))
-    key = np.sort(quads, axis=1)
-    _, inverse, counts = np.unique(key, axis=0, return_inverse=True, return_counts=True)
-    outside = counts[inverse] == 1
-    quads, normals, owner = quads[outside], normals[outside], owner[outside]
+    # A face is known by its lowest corner node and its axis: the -x face of a brick is
+    # the +x face of its neighbour. Faces met twice are inside.
+    m = len(mesh)
+    keys = np.empty(6 * m, dtype=np.int64)
+    for f, (face, normal) in enumerate(FACES):
+        axis = int(np.argmax(np.abs(normal)))
+        lowest = face[int(np.argmin(CORNERS[list(face)].sum(axis=1)))]
+        low = mesh.elements[:, lowest]
+        keys[f * m : (f + 1) * m] = 3 * low.astype(np.int64) + axis
+    order = np.argsort(keys, kind="stable")
+    sorted_keys = keys[order]
+    single = np.ones(6 * m, dtype=bool)
+    same = sorted_keys[1:] == sorted_keys[:-1]
+    single[1:] &= ~same
+    single[:-1] &= ~same
+    outside = np.sort(order[single])
+    del keys, order, sorted_keys, single, same
+    face_of, owner = np.divmod(outside, m)
+    local = np.array([face for face, _ in FACES])
+    quads = mesh.elements[owner[:, None], local[face_of]]
+    normals = np.array([n for _, n in FACES], dtype=float)[face_of]
     corners = mesh.nodes[quads]
     centres = corners.mean(axis=1)
     areas = (
@@ -320,8 +546,22 @@ def solve_voxels(
     stiffness: np.ndarray,
     faces: OuterFaces,
     boundaries: Sequence[Boundary],
+    timings: dict[str, float] | None = None,
 ) -> VoxelResult:
-    """Displacements and stresses of the brick model. ``Boundary.facets`` index ``faces``."""
+    """Displacements and stresses of the brick model. ``Boundary.facets`` index ``faces``.
+
+    ``timings``, when given, gets the seconds of each stage (for the benchmark).
+    """
+    import time
+
+    timings = {} if timings is None else timings
+    clock = [time.perf_counter()]
+
+    def lap(name: str) -> None:
+        now = time.perf_counter()
+        timings[name] = now - clock[0]
+        clock[0] = now
+
     stiffness = np.asarray(stiffness, dtype=float)
     if stiffness.shape != (len(mesh), 6, 6):
         raise SolverError(f"need one 6x6 stiffness per brick ({len(mesh)}), got {stiffness.shape}")
@@ -354,14 +594,12 @@ def solve_voxels(
             applied += loads.sum(axis=0)
 
     notes = []
+    graph = node_graph(mesh)
+    lap("graph")
     # The voxel model may hold stray pieces (a few voxels of a line that do not touch the
     # rest). The biggest piece is the part: its supports must hold it. Any other piece the
     # supports do not hold on its own is held still, and noted.
-    incidence = sp.csr_matrix(
-        (np.ones(mesh.elements.size), (np.repeat(np.arange(len(mesh)), 8), mesh.elements.ravel())),
-        shape=(len(mesh), n_nodes),
-    )
-    count, label = csgraph.connected_components(incidence.T @ incidence, directed=False)
+    count, label = csgraph.connected_components(graph, directed=False)
     piece_size = np.bincount(label[mesh.elements[:, 0]], minlength=count)
     main = int(np.argmax(piece_size))
     if names := _free_motions(mesh.nodes[label == main], held[label == main].ravel()):
@@ -383,33 +621,67 @@ def solve_voxels(
             notes.append("some load falls on pieces the supports do not hold")
         held[loose] = True
     free = ~held.ravel()
+    lap("checks")
 
-    K = assemble(mesh, stiffness)
-    f = force.ravel()
-    K_free = K[free][:, free].tocsr()
-    f_free = f[free]
+    small = free.sum() <= DIRECT_LIMIT
+    supported = np.flatnonzero(held.any(axis=1) & ~loose)
+    f = np.where(free, force.ravel(), 0.0)
     iterations = 0
-    if K_free.shape[0] <= DIRECT_LIMIT:
-        q = spl.spsolve(K_free.tocsc(), f_free)
+    if small:
+        K = assemble(mesh, stiffness, graph)
+        del graph
+        lap("assembly")
+        # Held displacements as rows of the identity, in place; the rows of the supported
+        # nodes are kept first, for the reactions.
+        support_rows = _rows(K, supported)
+        _hold(K.data, K.indptr, K.indices, held)
+        lap("constraints")
+        u = spl.spsolve(K.tocsc(), f)
+        reaction_of = support_rows.__matmul__
     else:
-        solver = pyamg.smoothed_aggregation_solver(
-            K_free,
-            B=rigid_motions(mesh.nodes)[free],
+        # Big models: conjugate gradients in double precision on the element operator
+        # (no assembled matrix in double precision), preconditioned by algebraic multigrid
+        # built on the assembled matrix in single precision. Single precision would not do
+        # as the operator itself: rounding the entries stiffens a slender part by ~10 %,
+        # but it is a fine approximation to precondition with.
+        K = assemble(mesh, stiffness, graph, dtype=np.float32)
+        del graph
+        lap("assembly")
+        _hold(K.data, K.indptr, K.indices, held)
+        operator = ElementOperator(mesh, stiffness, held)
+        lap("constraints")
+        B = rigid_motions(mesh.nodes).astype(np.float32)
+        B[~free] = 0
+        # Smoothed aggregation on the node blocks, plain symmetric strength: a cheap
+        # hierarchy (about 1.2 times the matrix) for some more iterations.
+        hierarchy = pyamg.smoothed_aggregation_solver(
+            K,
+            B=B,
             symmetry="symmetric",
-            strength=("symmetric", {"theta": 0.05}),
+            strength="symmetric",
+            improve_candidates=None,
+            presmoother=None,
+            postsmoother=None,
         )
-        residuals: list[float] = []
-        q = solver.solve(
-            f_free, tol=SOLVER_TOLERANCE, accel="cg", maxiter=MAX_ITERATIONS, residuals=residuals
-        )
-        iterations = len(residuals)
+        del B, K
+        precondition = ParallelVCycle(hierarchy)
+        del hierarchy
+        lap("amg setup")
+        u, residuals = _pcg(operator, f, precondition, SOLVER_TOLERANCE, MAX_ITERATIONS)
+        del precondition
+
+        def reaction_of(x: np.ndarray) -> np.ndarray:
+            rows = (3 * supported[:, None] + np.arange(3)).ravel()
+            return operator.raw(x)[rows]
+
+        iterations = len(residuals) - 1
         reached = residuals[-1] / max(residuals[0], 1e-300)
         if reached > 100 * SOLVER_TOLERANCE:
             notes.append(f"the solver stopped at a relative residual of {reached:.1e}")
-    u = np.zeros(3 * n_nodes)
-    u[free] = q
-    residual = K @ u - f
-    reaction = residual.reshape(-1, 3)[held.any(axis=1) & ~loose].sum(axis=0)
+        u[~free] = 0.0
+    lap("solve")
+    supported_force = force[supported].ravel()
+    reaction = (reaction_of(u) - supported_force).reshape(-1, 3).sum(axis=0)
     displacement = u.reshape(-1, 3)
 
     shapes, group = _size_groups(mesh.sizes)
@@ -419,6 +691,7 @@ def solve_voxels(
         mine = group == g
         strain[mine] = u[dofs[mine]] @ centre_b(size).T
     stress = np.einsum("eij,ej->ei", stiffness, strain)
+    lap("stresses")
     return VoxelResult(
         mesh=mesh,
         displacement=displacement,
