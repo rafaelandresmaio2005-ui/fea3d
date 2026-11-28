@@ -151,3 +151,33 @@ def test_turning_the_part_turns_its_loads(request_for, tmp_path):
     assert turned.loads[0].force == pytest.approx((0, 10, 0), abs=1e-12)
     assert turned.supports == case.supports
     assert tempfile.gettempdir()  # the test process keeps its own temporary folder
+
+
+def test_several_load_cases_on_one_mesh(request_for, tmp_path):
+    """Pedido 26: every case is solved; the top level shows the governing one."""
+    from fea3d.compute.pipeline import run_analysis
+
+    bend = request_for().load_case
+    light = bend.model_copy(
+        update={
+            "name": "light",
+            "loads": (bend.loads[0].model_copy(update={"force": (0.0, 0.0, -2.0)}),),
+        }
+    )
+    request = request_for(load_case=None, load_cases=(light, bend))
+    output = run_analysis(request, tmp_path / "out")
+    summary = yaml.safe_load(output.summary_file.read_text())
+    assert summary["load_case"] == "bend"  # 10 N is worse than 2 N
+    names = [case["name"] for case in summary["cases"]]
+    assert names == ["light", "bend"]
+    light_sf, bend_sf = (case["safety_factor"] for case in summary["cases"])
+    assert light_sf == pytest.approx(5 * bend_sf, rel=1e-6)  # linear: 5 x less force
+    for case in summary["cases"]:
+        folder = tmp_path / "out" / case["folder"]
+        assert (folder / "fields.vtu").exists()
+        assert yaml.safe_load((folder / "results.yaml").read_text())["load_case"] == case["name"]
+
+
+def test_a_request_needs_a_load_case(request_for):
+    with pytest.raises(ValueError, match="needs a load case"):
+        request_for(load_case=None)

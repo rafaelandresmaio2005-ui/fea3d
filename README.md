@@ -247,6 +247,57 @@ A versão de referência da especificação é a online, editável: https://clau
   - `python -m fea3d.core.verification` mostra esta comparação junto das outras; `python -m fea3d.core.verification.n2_beam` só esta.
   - Ainda não liga ao pipeline nem à interface, nem resolve peças reais inteiras: a placa da P2S teria ~500 mil elementos e 1,5 milhões de incógnitas, o que é o pedido 25 (escala).
 
+- **Solver N2 (2): escala (pedido 25):**
+  - A matriz monta-se em blocos 3 × 3 (um por par de nós que partilham um tijolo), com numba, sem cópias intermédias. Os deslocamentos presos ficam na matriz como linhas da identidade, em vez de se copiar a matriz sem eles.
+  - Modelos grandes: gradientes conjugados em precisão dupla sobre um operador elemento a elemento (K x calculado tijolo a tijolo, em paralelo por cores de tijolos que não partilham nós), sem guardar a matriz em precisão dupla.
+  - Pré-condicionador: multigrid por agregação suavizada do pyamg (movimentos rígidos como espaço quase nulo), construído sobre a matriz em precisão simples e em blocos de nós, com o ciclo V corrido em todos os núcleos (`fea3d.core.solver.multigrid`, alisador de Chebyshev). A precisão simples não serve como operador: arredondar as entradas endurece uma peça esbelta ~10 %. Como aproximação para pré-condicionar serve bem.
+  - `python -m fea3d.core.solver.n2_benchmark [células ...]` mede cada etapa numa barra maciça encastrada (45°/135°), cada tamanho no seu processo. `--gcode placa.gcode.3mf` faz o mesmo com uma placa real (base encastrada, 10 N nas faces de cima).
+  - **Medições no MacBook Pro M3 Pro (18 GB), 25 nov. 2026:**
+
+    | Células | Incógnitas | Preparar multigrid | Resolver | Total | Iterações | Memória máx. |
+    |---|---|---|---|---|---|---|
+    | 97 mil | 0,31 M | 1,7 s | 1,9 s | 4,2 s | 45 | 1,4 GB |
+    | 292 mil | 0,92 M | 4,6 s | 4,7 s | 11 s | 40 | 3,7 GB |
+    | 991 mil | 3,1 M | 21 s | 17 s | 44 s | 43 | 6,9 GB |
+    | 1,97 M | 6,1 M | 70 s | 38 s | 2 min | 45 | 6,8 GB |
+    | 2,98 M | 9,2 M | 4,5 min | 60 s | 5,9 min | 52 | 9,8 GB |
+    | Placa da P2S (travel_case) | 2,1 M | 13 s | 22 s | 43 s | 93 | 5,5 GB |
+
+  - Antes desta mudança: 1,5 milhões de células levavam ~4 min; 3 milhões levavam 33 min, porque a memória apertava os 18 GB. A flecha da barra dá o mesmo em todos os tamanhos (1,07 da teoria de vigas, pelo corte e pelo encastramento), e o caminho iterativo dá o mesmo que o direto até 1e-9.
+  - A 3 milhões, o que mais pesa é a preparação do multigrid (pyamg, num só núcleo). Prolongações sem suavizar preparam-se 8× mais depressa, mas precisam de 5× mais iterações e o total fica pior.
+
+- **Vários casos de carga e parafusos (pedido 26):**
+  - Um estudo pode ter vários casos de carga: no painel Estudo há uma lista de casos com **+** (novo), e **⋯** para mudar o nome, duplicar ou apagar. Cada caso tem os seus apoios, cargas e parafusos. Se outro caso tiver algum problema, aparece também nos avisos, com uma ligação para o mostrar.
+  - Todos os casos são calculados sobre a mesma malha. Cada um fica em `cases/NN/`, e o nível de cima tem o caso que governa (o coeficiente de segurança mais baixo) e a lista de todos. Os Resultados abrem nesse caso e têm uma lista para ver os outros.
+  - **Parafuso** (Cargas › Parafuso): escolhe-se a parede do furo, e o FEA3D encontra o eixo, o diâmetro e o comprimento (`fea3d.core.geometry.holes`). A parede liga-se ao eixo do parafuso por uma aranha rígida (RBE2): move-se como um corpo rígido com um nó no eixo, onde atua a força que o parafuso faz na peça. Com "O parafuso segura a peça", o parafuso é um apoio.
+  - **Pré-carga:** aperta a peça entre a cabeça e a porca, nas faces planas à volta das pontas do furo até ao diâmetro da anilha (área de apoio). Por omissão, o diâmetro é o dobro do do furo. Se só houver face numa ponta (parafuso roscado na peça), a parede do furo devolve a força. As notas do resultado dão a pressão de apoio debaixo da cabeça e da porca.
+  - No solver N1 (`static.add_rigid_links`), cada RBE2 acrescenta 6 incógnitas (3 translações e 3 rotações do nó mestre) à base de restrições. As reações dos apoios não contam o que a aranha transmite.
+  - O N2 (voxels) ainda não tem parafusos.
+
+- **Motor de recomendação (pedido 27):**
+  - Botão **Recomendar definições…** no painel Estudo. Pede o coeficiente de segurança mínimo, se quiseres o deslocamento máximo, e quantas análises fazer.
+  - Varia as paredes (1–6), o enchimento (5–60 %) e as camadas de topo e base (2–8), com uma amostragem em hipercubo latino. Cada amostra corre o N1 completo com essas definições: `AnalysisRequest.settings` sobrepõe-se às do 3MF.
+  - Ajusta superfícies de resposta quadráticas ao log do coeficiente de segurança, ao log do deslocamento e à massa. A massa conta as paredes e o topo/base como maciços, e o enchimento à sua densidade; os resultados passam a dizer `mass_g`.
+  - Procura numa grelha fina (paredes e camadas inteiras, enchimento de 1 em 1 %) as definições com menos massa que cumprem o objetivo. Escolhe as 3 melhores, diferentes entre si, e volta a analisá-las para confirmar.
+  - O resultado fica em `recommendation.yaml`, com as amostras, a qualidade dos ajustes (R²) e as recomendações (previsto contra confirmado). Uma janela mostra-as, abre os mapas de cada uma e exporta o 3MF.
+  - O plano pedia a confirmação em N2. Isso precisa do G-code de cada definição, que o FEA3D não faz porque não fatia. O caminho é exportar o 3MF (pedido 28), fatiá-lo e correr o N2 sobre esse G-code.
+
+- **Exportação de 3MF (pedido 28):**
+  - `fea3d.core.slicer.export3mf.export_3mf(projeto, destino, objeto, definições)` copia o 3MF ficheiro a ficheiro. Só muda `Metadata/model_settings.config`: as definições entram como definições do objeto, tal como o Bambu Studio e o Orca as gravam quando se muda uma definição só para esse objeto. Os perfis do projeto e o resto da placa ficam iguais, e o original nunca é substituído.
+  - Falta o critério "abre no Orca e no Bambu Studio": tens de abrir um 3MF exportado nos dois e confirmar que as definições aparecem no objeto.
+
+- **Relatório PDF e exportação (pedido 29):**
+  - **Ficheiro › Exportar relatório PDF…** (⇧⌘E), **Exportar mapas em PNG…** e **Exportar campos para o ParaView…** (.vtk ou .vtu) para os resultados mostrados. Também pela linha de comandos: `fea3d-report pasta-de-resultados [-o relatório.pdf] [--png pasta] [--vtk campos.vtk] [--language pt|en]`.
+  - O relatório (jinja2 + WeasyPrint, A4) tem os resultados em cartões (coeficiente de segurança com intervalo, deslocamento, von Mises, massa), todos os casos de carga, os mapas (coeficiente de segurança, deslocamento, σ33), os pontos críticos, as entradas e as hipóteses. As entradas são o projeto, a peça, o material com as constantes e o aviso de não calibrado, as definições de impressão, a malha e cada caso de carga item a item.
+  - Está na língua da app. Os mapas são desenhados fora do ecrã pelo pyvista, com a escala do coeficiente de segurança de 0 a 5, como na app.
+  - Os resultados passam a guardar estas entradas (`inputs` no `results.yaml`). Os resultados antigos também dão relatório, mas sem essa parte.
+
+- **Sistema de design no Qt (pedido 30):**
+  - O tema (`ui/theme.py`) passa a ter tokens: cores (`LIGHT`/`DARK`), uma escala de tipografia (`TYPE`, em px) e raios (`RADIUS`). A folha de estilo usa estes tokens, em vez de números soltos. Também ganha separadores (Preferências), legendas e dicas.
+  - Tipo de letra Inter (SIL OFL): é carregado de `ui/assets/fonts` quando lá estiver; senão usa o instalado no Mac; senão fica o do sistema.
+  - Ícones Lucide (ISC): `ui/icons.py` usa o SVG de `ui/assets/lucide` para cada ícone com equivalente (pasta, procurar, casa, avisos…). Os apoios, os roletes e a pressão continuam desenhos do FEA3D, porque o Lucide não tem esses símbolos. Sem os ficheiros, ficam os desenhos próprios, no mesmo estilo.
+  - Falta rever no Mac, como diz o pedido.
+
 ## Instalar o ambiente
 
 Requer um Mac com Apple Silicon, macOS 15 ou mais recente e Homebrew.

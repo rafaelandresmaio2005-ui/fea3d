@@ -8,7 +8,8 @@ A finished analysis writes ``fields.vtu`` (every field per element or node) and
 - **cut** by a plane across X, Y or Z, at a chosen position, to see inside;
 - **threshold**: only the elements below a safety factor, or above a stress;
 - **probe**: a click on an element shows its values;
-- the list of **critical points**: a click marks the point in the view.
+- the list of **critical points**: a click marks the point in the view;
+- with several **load cases** (pedido 26), which one to show (it opens on the worst).
 """
 
 from dataclasses import dataclass
@@ -75,7 +76,19 @@ class ResultsPanel(QWidget):
         self.shown: pv.DataSet | None = None
         self.probe: Probe | None = None
 
+        self.root: Path | None = None
+        self.cases: list[dict] = []
         layout = QVBoxLayout(self)
+        case_row = QHBoxLayout()
+        self.case_label = QLabel()
+        self.case = QComboBox()
+        self.case.currentIndexChanged.connect(self._case_changed)
+        case_row.addWidget(self.case_label)
+        case_row.addWidget(self.case, 1)
+        self.case_row = QWidget()
+        self.case_row.setLayout(case_row)
+        self.case_row.hide()
+        layout.addWidget(self.case_row)
         self.summary_label = QLabel()
         self.summary_label.setWordWrap(True)
         layout.addWidget(self.summary_label)
@@ -165,6 +178,7 @@ class ResultsPanel(QWidget):
         self.field.setCurrentIndex(max(0, self.field.findData(current)))
         self.field.blockSignals(False)
         self.field_label.setText(self.tr("Map"))
+        self.case_label.setText(self.tr("Load case"))
         self.deformed_label.setText(self.tr("Deformed, ×"))
         self.cut_box.setTitle(self.tr("Cut"))
         self.threshold_box.setTitle(self.tr("Threshold"))
@@ -188,6 +202,29 @@ class ResultsPanel(QWidget):
     # ----- loading -----
 
     def load(self, folder: str | Path) -> None:
+        """The results in ``folder``; with several load cases, the governing one first."""
+        self.root = Path(folder)
+        summary = yaml.safe_load((self.root / "results.yaml").read_text("utf-8")) or {}
+        self.cases = list(summary.get("cases", []))
+        self.case.blockSignals(True)
+        self.case.clear()
+        governing = 0
+        for k, case in enumerate(self.cases):
+            sf = case.get("safety_factor")
+            text = case["name"] if sf is None else f"{case['name']}  ·  SF {self._number(sf, 2)}"
+            self.case.addItem(text)
+            if case["name"] == summary.get("load_case"):
+                governing = k
+        self.case.setCurrentIndex(governing)
+        self.case.blockSignals(False)
+        self.case_row.setVisible(len(self.cases) > 1)
+        self._show_folder(self.root)
+
+    def _case_changed(self, index: int) -> None:
+        if self.root is not None and 0 <= index < len(self.cases):
+            self._show_folder(self.root / self.cases[index]["folder"])
+
+    def _show_folder(self, folder: Path) -> None:
         self.folder = Path(folder)
         self.summary = yaml.safe_load((self.folder / "results.yaml").read_text("utf-8")) or {}
         grid = pv.read(self.folder / self.summary.get("fields_file", "fields.vtu"))

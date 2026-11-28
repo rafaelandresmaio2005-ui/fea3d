@@ -8,6 +8,8 @@ the part picks faces for it (Shift adds or removes), then come the values of its
 - **Force:** the direction, normal to the faces (pushing in; "Flip" pulls) or a vector
   x, y, z, and the value;
 - **Pressure:** the value, normal to the faces, positive pushing in.
+- **Bolt** (pedido 26): the faces are the wall of the hole; then the force the bolt
+  carries (x, y, z) or "holds the part", the preload and the washer diameter.
 
 Arrows and symbols show on the part while the values change. OK makes (or changes) the
 item, Cancel leaves everything as it was. The dialog is a small tool window kept at the
@@ -139,6 +141,32 @@ class ConditionDialog(QFrame):
             vector.addWidget(spin)
         layout.addWidget(self.vector_box)
 
+        # Bolt: holds the part, preload, washer.
+        self.bolt_box = QWidget()
+        bolt = QVBoxLayout(self.bolt_box)
+        bolt.setContentsMargins(0, 0, 0, 0)
+        self.holds_check = QCheckBox()
+        self.holds_check.toggled.connect(self._changed)
+        bolt.addWidget(self.holds_check)
+        self.bolt_force_caption = QLabel()
+        bolt.addWidget(self.bolt_force_caption)
+        preload = QHBoxLayout()
+        self.preload_caption = QLabel()
+        self.preload = self._spin()
+        preload.addWidget(self.preload_caption)
+        preload.addWidget(self.preload, 1)
+        bolt.addLayout(preload)
+        washer = QHBoxLayout()
+        self.washer_caption = QLabel()
+        self.washer = self._spin()
+        washer.addWidget(self.washer_caption)
+        washer.addWidget(self.washer, 1)
+        bolt.addLayout(washer)
+        self.hole_label = QLabel()
+        self.hole_label.setWordWrap(True)
+        bolt.addWidget(self.hole_label)
+        layout.insertWidget(layout.indexOf(self.vector_box), self.bolt_box)
+
         self.hint = QLabel()
         self.hint.setWordWrap(True)
         self.hint.setObjectName("hint")
@@ -183,6 +211,11 @@ class ConditionDialog(QFrame):
         self.flip_button.setText(self.tr("Flip"))
         self.flip_button.setToolTip(self.tr("Pull instead of push"))
         self.clear_faces.setToolTip(self.tr("Clear the faces"))
+        self.holds_check.setText(self.tr("The bolt holds the part (a support)"))
+        self.bolt_force_caption.setText(self.tr("Force the bolt puts on the part"))
+        self.preload_caption.setText(self.tr("Preload"))
+        self.washer_caption.setText(self.tr("Washer ⌀"))
+        self.washer.setToolTip(self.tr("Diameter the head and the nut press on; 0: twice the hole"))
         self.cancel_button.setText(self.tr("Cancel"))
         self.ok_button.setText(self.tr("OK"))
         if self._active:
@@ -205,6 +238,9 @@ class ConditionDialog(QFrame):
         self.magnitude.setValue(0.0)
         for spin in self.vector:
             spin.setValue(0.0)
+        self.holds_check.setChecked(False)
+        self.preload.setValue(0.0)
+        self.washer.setValue(0.0)
         self._open()
 
     def edit(self, item: LoadItem) -> None:
@@ -225,6 +261,12 @@ class ConditionDialog(QFrame):
             pressure = prefs.to_display(item.value, "stress")
             self.magnitude.setValue(abs(pressure))
             self.flip_button.setChecked(pressure < 0)
+        elif item.kind == "bolt":
+            for spin, v in zip(self.vector, item.value, strict=True):
+                spin.setValue(prefs.to_display(v, "force"))
+            self.holds_check.setChecked(item.holds)
+            self.preload.setValue(prefs.to_display(item.preload, "force"))
+            self.washer.setValue(prefs.to_display(item.washer, "length"))
         self._open()
 
     def _open(self) -> None:
@@ -271,6 +313,13 @@ class ConditionDialog(QFrame):
             return {"value": tuple(s.value() for s in self.vector), "direction": "vector"}
         if self.kind == "pressure":
             return {"value": sign * self.magnitude.value()}
+        if self.kind == "bolt":
+            return {
+                "value": tuple(s.value() for s in self.vector),
+                "preload": self.preload.value(),
+                "washer": self.washer.value(),
+                "holds": self.holds_check.isChecked(),
+            }
         return {}
 
     def preview_vector(self) -> np.ndarray | None:
@@ -282,6 +331,8 @@ class ConditionDialog(QFrame):
             return np.array(values["value"], dtype=float)
         if self.kind == "pressure":
             return -self.values()["value"] * self.panel.faces_normal(self.panel.selection)
+        if self.kind == "bolt" and not self.holds_check.isChecked():
+            return np.array(self.values()["value"], dtype=float)
         return None
 
     def _clear_faces(self) -> None:
@@ -314,8 +365,22 @@ class ConditionDialog(QFrame):
         self.sliding_note.setVisible(self.kind == "sliding")
         self.direction_box.setVisible(is_force)
         self.value_box.setVisible(self.kind == "pressure" or (is_force and normal))
-        self.vector_box.setVisible(is_force and not normal)
+        is_bolt = self.kind == "bolt"
+        holds = self.holds_check.isChecked()
+        self.vector_box.setVisible((is_force and not normal) or (is_bolt and not holds))
+        self.bolt_box.setVisible(is_bolt)
+        self.bolt_force_caption.setVisible(is_bolt and not holds)
         prefs = self.panel.preferences
+        self.preload.setSuffix(f" {prefs.units['force']}")
+        self.washer.setSuffix(f" {prefs.units['length']}")
+        hole = self.panel.hole_of(self.panel.selection) if is_bolt and count else None
+        if is_bolt and hole is not None:
+            self.hole_label.setText(
+                self.tr("Hole ⌀ {0}, {1} long").format(
+                    prefs.format(hole.diameter, "length", 3), prefs.format(hole.length, "length", 3)
+                )
+            )
+        self.hole_label.setVisible(hole is not None)
         unit = prefs.units["stress" if self.kind == "pressure" else "force"]
         self.magnitude.setSuffix(f" {unit}")
         for spin in self.vector:
@@ -329,6 +394,8 @@ class ConditionDialog(QFrame):
             vector = self.preview_vector()
             if vector is None or not np.any(vector):
                 problem = self.tr("Type a value.")
+        elif is_bolt and hole is None:
+            problem = self.tr("Pick the wall of a round hole.")
         self.hint.setText(problem or "")
         self.hint.setVisible(problem is not None)
         self.ok_button.setEnabled(problem is None)

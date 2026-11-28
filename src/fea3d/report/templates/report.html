@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="{{ language }}">
+<head>
+<meta charset="utf-8">
+<title>FEA3D · {{ t.title }}</title>
+<style>
+  @page {
+    size: A4; margin: 18mm 16mm 18mm 16mm;
+    @bottom-left { content: "FEA3D · {{ inputs.project | default('') }}"; font-size: 8pt; color: #6b6a6a; }
+    @bottom-right { content: counter(page) " / " counter(pages); font-size: 8pt; color: #6b6a6a; }
+  }
+  body { font-family: "Inter", "Helvetica Neue", Arial, sans-serif; font-size: 9.5pt; color: #262e30; line-height: 1.4; }
+  header { border-bottom: 3px solid #009688; padding-bottom: 8px; margin-bottom: 14px; }
+  header h1 { font-size: 20pt; margin: 0; }
+  header .meta { color: #6b6a6a; margin-top: 2px; }
+  h2 { font-size: 12.5pt; color: #00675b; margin: 18px 0 6px; border-bottom: 1px solid #dbdbdb; padding-bottom: 3px; }
+  h3 { font-size: 10.5pt; margin: 10px 0 4px; }
+  table { border-collapse: collapse; width: 100%; margin: 4px 0 8px; }
+  th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #eeeeee; vertical-align: top; }
+  th { background: #f1f1f1; font-weight: 600; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .cards { display: flex; gap: 8px; margin: 6px 0 10px; }
+  .card { flex: 1; border: 1px solid #dbdbdb; border-radius: 6px; padding: 8px 10px; }
+  .card .label { color: #6b6a6a; font-size: 8pt; text-transform: uppercase; letter-spacing: .04em; }
+  .card .value { font-size: 15pt; font-weight: 700; }
+  .card.sf .value { color: #00675b; }
+  .card .sub { color: #6b6a6a; font-size: 8pt; }
+  .warn { color: #d15b00; }
+  .maps { display: flex; flex-wrap: wrap; gap: 8px; }
+  figure { margin: 0; width: 48%; page-break-inside: avoid; }
+  figure img { width: 100%; border: 1px solid #eeeeee; border-radius: 4px; }
+  figcaption { font-size: 8.5pt; color: #6b6a6a; text-align: center; }
+  ul { margin: 4px 0; padding-left: 18px; }
+  section { page-break-inside: avoid; }
+</style>
+</head>
+<body>
+<header>
+  <h1>{{ t.title }}</h1>
+  <div class="meta">{% if inputs.project %}{{ inputs.project }} · {{ inputs.object }} · {% endif %}{{ date }}</div>
+</header>
+
+<section>
+<h2>{{ t.results }}</h2>
+<div class="cards">
+  <div class="card sf">
+    <div class="label">{{ t.safety_factor }}</div>
+    {% if safety_factor %}
+    <div class="value">{{ "%.2f" | format(safety_factor.nominal) }}</div>
+    <div class="sub">{{ t.range }} {{ "%.2f" | format(safety_factor.low) }} – {{ "%.2f" | format(safety_factor.high) }}</div>
+    {% else %}<div class="value">–</div>{% endif %}
+  </div>
+  <div class="card">
+    <div class="label">{{ t.displacement }}</div>
+    <div class="value">{{ "%.4g" | format(summary.max_displacement_mm) }} mm</div>
+  </div>
+  <div class="card">
+    <div class="label">{{ t.von_mises }}</div>
+    <div class="value">{{ "%.3g" | format(summary.max_von_mises_mpa) }} MPa</div>
+  </div>
+  {% if summary.mass_g %}
+  <div class="card">
+    <div class="label">{{ t.mass }}</div>
+    <div class="value">{{ "%.1f" | format(summary.mass_g) }} g</div>
+  </div>
+  {% endif %}
+</div>
+<p>{{ t.governing }}: <b>{{ summary.load_case }}</b></p>
+{% if cases %}
+<h3>{{ t.all_cases }}</h3>
+<table>
+  <tr><th>{{ t.load_cases }}</th><th class="num">{{ t.safety_factor }}</th><th class="num">{{ t.displacement }}</th></tr>
+  {% for case in cases %}
+  <tr><td>{{ case.name }}</td>
+      <td class="num">{{ "%.2f" | format(case.safety_factor) if case.safety_factor is not none else "–" }}</td>
+      <td class="num">{{ "%.4g" | format(case.max_displacement_mm) }} mm</td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+</section>
+
+{% if maps %}
+<section>
+<h2>{{ t.maps }}</h2>
+<div class="maps">
+  {% for map in maps %}
+  <figure><img src="{{ map.uri }}" alt="{{ map.title }}"><figcaption>{{ map.title }}</figcaption></figure>
+  {% endfor %}
+</div>
+</section>
+{% endif %}
+
+{% if points %}
+<section>
+<h2>{{ t.critical }}</h2>
+<table>
+  <tr><th>#</th><th class="num">{{ t.safety_factor }}</th><th>{{ t.region }}</th><th>{{ t.mode }}</th><th>{{ t.position }}</th></tr>
+  {% for p in points %}
+  <tr><td>{{ loop.index }}</td><td class="num">{{ "%.2f" | format(p.safety_factor) }}</td><td>{{ p.region }}</td><td>{{ p.mode }}</td>
+      <td>{{ p.position_mm | map("round", 2) | join(", ") }}</td></tr>
+  {% endfor %}
+</table>
+</section>
+{% endif %}
+
+<section>
+<h2>{{ t.inputs }}</h2>
+<table>
+  <tr><th>{{ t.project }}</th><td>{{ inputs.project | default('–') }}</td></tr>
+  <tr><th>{{ t.part }}</th><td>{{ inputs.object | default('–') }}</td></tr>
+  {% if inputs.material %}
+  <tr><th>{{ t.material }}</th><td>{{ inputs.material.name }}
+    {% if inputs.material.calibrated %}({{ t.calibrated }}){% else %}<span class="warn">({{ t.not_calibrated }})</span>{% endif %}<br>
+    E1 {{ "%g" | format(inputs.material.E1_mpa) }} MPa · E2 {{ "%g" | format(inputs.material.E2_mpa) }} MPa · E3 {{ "%g" | format(inputs.material.E3_mpa) }} MPa ·
+    Xt {{ "%g" | format(inputs.material.Xt_mpa) }} MPa · Zt {{ "%g" | format(inputs.material.Zt_mpa) }} MPa</td></tr>
+  {% endif %}
+  {% if inputs.mesh %}
+  <tr><th>{{ t.mesh }}</th><td>{{ inputs.mesh.elements }} {{ t.elements }}, {{ inputs.mesh.edge_length_mm }} mm, {{ t.order }} {{ inputs.mesh.order }}</td></tr>
+  {% endif %}
+</table>
+{% if inputs.slicer %}
+<h3>{{ t.slicer }}</h3>
+<table>
+  {% for key, value in inputs.slicer.items() %}<tr><th>{{ key }}</th><td>{{ value }}</td></tr>{% endfor %}
+</table>
+{% endif %}
+{% for case in inputs.load_cases | default([]) %}
+<h3>{{ t.load_cases }}: {{ case.name }}</h3>
+<table>
+  <tr><th>{{ t.item }}</th><th>{{ t.kind }}</th><th>{{ t.value }}</th><th class="num">{{ t.faces }}</th></tr>
+  {% for item in case["items"] %}
+  <tr><td>{{ item.name }}</td><td>{{ item.kind }}</td><td>{{ item.value }}</td><td class="num">{{ item.faces }}</td></tr>
+  {% endfor %}
+</table>
+{% endfor %}
+</section>
+
+{% if notes %}
+<section>
+<h2>{{ t.notes }}</h2>
+<ul>{% for note in notes %}<li>{{ note }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+<section>
+<h2>{{ t.hypotheses }}</h2>
+<ul>{% for h in t.hypothesis_list %}<li>{{ h }}</li>{% endfor %}</ul>
+</section>
+</body>
+</html>

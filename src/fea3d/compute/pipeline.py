@@ -7,10 +7,13 @@ Stages (each reports its progress and may be stopped between steps):
 3. regions (walls, top/bottom, infill) as the slicer prints them;
 4. tetrahedral mesh with the bead axes of every element;
 5. infill stiffness from the RVE tables (cached on disk);
-6. element stiffness, faces of the load case, solve;
+6. element stiffness, then for each load case (pedido 26: several per project, on the
+   same mesh) its faces and bolts, solve;
 7. Tsai-Wu safety factor, critical points;
 8. write ``results.yaml`` (the summary, as the project schema) and ``fields.vtu`` (every
-   field, for the result maps).
+   field, for the result maps). With several load cases each gets its own folder in
+   ``cases/``, and the top level holds the governing one (the lowest safety factor) with
+   the list of all of them.
 
 Loads and supports refer to triangles of the object's surface, and forces to the part's
 own axes: turning the part turns them with it.
@@ -24,7 +27,7 @@ from typing import Annotated
 
 import numpy as np
 from annotated_types import Gt
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from fea3d.core.schemas.base import Schema
 from fea3d.core.schemas.loads import LoadCase
@@ -44,14 +47,32 @@ class AnalysisRequest(Schema):
     object: str = Field(description="object name or id in the 3MF")
     material: str = "pla"
     material_files: tuple[str, ...] = ()
-    load_case: LoadCase
+    load_case: LoadCase | None = None
+    #: Several load cases (pedido 26); ``load_case`` alone is the same as one here.
+    load_cases: tuple[LoadCase, ...] = ()
     orientation: Orientation = Orientation()
+    #: Slicer settings to change from the 3MF's, by name (pedido 27: e.g. wall_loops,
+    #: sparse_infill_density), as the slicer writes them.
+    settings: dict[str, str] = Field(default_factory=dict)
     edge_length: Annotated[float, Gt(0)] = Field(default=2.0, description="element size, mm")
     order: Annotated[int, Field(ge=1, le=2)] = 2
     critical_points: Annotated[int, Field(ge=1)] = 5
     rve_voxels_per_line: Annotated[float, Gt(0)] = Field(
         default=4.0, description="RVE resolution; lower only to make tests quick"
     )
+
+    @model_validator(mode="after")
+    def _some_load_case(self):
+        if self.load_case is None and not self.load_cases:
+            raise ValueError("the analysis needs a load case")
+        names = [case.name for case in self.cases]
+        if len(set(names)) != len(names):
+            raise ValueError("load case names must differ")
+        return self
+
+    @property
+    def cases(self) -> tuple[LoadCase, ...]:
+        return self.load_cases or (self.load_case,)
 
 
 @dataclass(frozen=True)
@@ -112,7 +133,7 @@ def run_analysis(
     model = read_3mf(request.project_3mf)
     key = int(request.object) if request.object.isdigit() else request.object
     obj = model.object(key)
-    values = model.settings_for(obj)
+    values = {**model.settings_for(obj), **request.settings}
     surface = obj.mesh()
     notes += model.warnings
 
@@ -123,7 +144,7 @@ def run_analysis(
         surface = surface.copy()
         surface.vertices = (surface.vertices - centre) @ R.T + centre
         surface.vertices[:, 2] -= surface.vertices[:, 2].min()
-    load_case = _turned_load_case(request.load_case, R)
+    cases = [_turned_load_case(case, R) for case in request.cases]
 
     step("regions", 0.1)
     settings = RegionSettings.from_slicer(values)
@@ -160,35 +181,168 @@ def run_analysis(
             notes.append(extrapolated)
     stiffness = element_stiffness(tetmesh, bead, infill)
 
-    step("solve", 0.55, f"{len(tetmesh)} elements")
     mesh = skfem_mesh(tetmesh)
-    boundaries = boundaries_for_load_case(mesh, surface, load_case)
-    result = static.solve_static(mesh, stiffness, boundaries, request.order)
-    notes += result.notes
-
-    step("safety", 0.9)
     criterion = TsaiWu.from_strength(material.strength, material.interlayer_bond_factor)
-    safety = element_safety(
-        result.stress, tetmesh.axes, tetmesh.regions, tetmesh.cross_ply, criterion, bead, infill
-    )
     centroids = tetmesh.centroids
-    points = critical_points(safety, centroids, tetmesh.regions, request.critical_points)
-    minimum = float(np.min(safety.safety_factor))
-    sf_range = safety_range(minimum, material.calibrated) if math.isfinite(minimum) else None
+    solved = []
+    for k, load_case in enumerate(cases):
+        share = 0.35 / len(cases)
+        name = load_case.name
+        step("solve", 0.55 + k * share, f"{name}: {len(tetmesh)} elements")
+        boundaries = boundaries_for_load_case(mesh, surface, load_case)
+        result = static.solve_static(mesh, stiffness, boundaries, request.order)
+        step("safety", 0.55 + (k + 0.8) * share, name)
+        safety = element_safety(
+            result.stress, tetmesh.axes, tetmesh.regions, tetmesh.cross_ply, criterion, bead, infill
+        )
+        points = critical_points(safety, centroids, tetmesh.regions, request.critical_points)
+        minimum = float(np.min(safety.safety_factor))
+        sf_range = safety_range(minimum, material.calibrated) if math.isfinite(minimum) else None
+        case_notes = notes + list(result.notes) + _bolt_notes(surface, load_case)
+        solved.append((load_case, result, safety, points, sf_range, case_notes))
 
     step("write", 0.95)
+    mass = _mass(tetmesh, density, material.density)
+    inputs = _inputs(request, obj, material, values, len(tetmesh))
+
+    def nominal(entry) -> float:
+        return math.inf if entry[4] is None else entry[4][1]
+
+    governing = min(range(len(solved)), key=lambda k: nominal(solved[k]))
+    listing = []
+    if len(solved) > 1:
+        for k, (load_case, result, safety, points, sf_range, case_notes) in enumerate(solved):
+            folder = output / "cases" / f"{k + 1:02d}"
+            folder.mkdir(parents=True, exist_ok=True)
+            _write_fields(folder / "fields.vtu", tetmesh, result, safety)
+            _write_summary(
+                folder / "results.yaml", request, load_case, result, safety, points, sf_range,
+                case_notes, mass=mass, inputs=inputs,
+            )  # fmt: skip
+            listing.append(
+                {
+                    "name": load_case.name,
+                    "folder": f"cases/{k + 1:02d}",
+                    "safety_factor": None if sf_range is None else sf_range[1],
+                    "max_displacement_mm": result.max_displacement,
+                }
+            )
+    load_case, result, safety, points, sf_range, case_notes = solved[governing]
     fields_file = output / "fields.vtu"
     _write_fields(fields_file, tetmesh, result, safety)
     summary_file = output / "results.yaml"
-    _write_summary(summary_file, request, result, safety, points, sf_range, notes)
+    _write_summary(
+        summary_file,
+        request,
+        load_case,
+        result,
+        safety,
+        points,
+        sf_range,
+        case_notes,
+        listing,
+        mass=mass,
+        inputs=inputs,
+    )
     step("done", 1.0)
     return AnalysisOutput(
         summary_file,
         fields_file,
         sf_range or (math.inf, math.inf, math.inf),
         result.max_displacement,
-        tuple(notes),
+        tuple(case_notes),
     )
+
+
+#: Slicer settings the report shows (pedido 29).
+REPORT_SETTINGS = (
+    "layer_height",
+    "wall_loops",
+    "top_shell_layers",
+    "bottom_shell_layers",
+    "sparse_infill_density",
+    "sparse_infill_pattern",
+    "nozzle_diameter",
+)
+
+
+def _inputs(request, obj, material, values, elements: int) -> dict:
+    """What went into the analysis, for the report."""
+    return {
+        "project": Path(request.project_3mf).name,
+        "object": obj.name,
+        "material": {
+            "id": material.id,
+            "name": material.name,
+            "calibrated": material.calibrated,
+            "E1_mpa": material.elasticity.E1,
+            "E2_mpa": material.elasticity.E2,
+            "E3_mpa": material.elasticity.E3,
+            "Xt_mpa": material.strength.Xt,
+            "Zt_mpa": material.strength.Zt,
+        },
+        "slicer": {k: str(values[k]) for k in REPORT_SETTINGS if k in values},
+        "mesh": {
+            "edge_length_mm": request.edge_length,
+            "order": request.order,
+            "elements": elements,
+        },
+        "load_cases": [_describe_case(case) for case in request.cases],
+    }
+
+
+def _describe_case(case: LoadCase) -> dict:
+    def force(v) -> str:
+        return "(" + ", ".join(f"{float(x):g}" for x in v) + ") N"
+
+    items = []
+    for s in case.supports:
+        kind = "fixed" if s.type == "fixed" else "sliding"
+        axes = (
+            ""
+            if s.type != "fixed" or all(s.axes)
+            else " " + "".join("xyz"[i] for i in range(3) if s.axes[i])
+        )
+        items.append({"name": s.name, "kind": kind + axes, "value": "", "faces": len(s.faces)})
+    for load in case.loads:
+        value = force(load.force) if load.type == "force" else f"{float(load.pressure):g} MPa"
+        items.append(
+            {"name": load.name, "kind": load.type, "value": value, "faces": len(load.faces)}
+        )
+    for bolt in case.bolts:
+        value = "holds" if bolt.holds else force(bolt.force)
+        if bolt.preload:
+            value += f", preload {float(bolt.preload):g} N"
+        items.append({"name": bolt.name, "kind": "bolt", "value": value, "faces": len(bolt.faces)})
+    return {"name": case.name, "items": items}
+
+
+def _mass(tetmesh, infill_density: float, density: float) -> float:
+    """Grams of plastic: walls and top/bottom solid, the infill at its density."""
+    from fea3d.core.geometry.regions import Region
+
+    volumes = tetmesh.region_volumes()
+    solid = volumes.get(Region.WALL, 0.0) + volumes.get(Region.SOLID, 0.0)
+    plastic = solid + infill_density * volumes.get(Region.INFILL, 0.0)
+    return float(plastic * density * 1e6)  # t/mm³ -> g/mm³
+
+
+def _bolt_notes(surface, load_case: LoadCase) -> list[str]:
+    """Bearing pressure of each bolt's preload under the head and the nut."""
+    from fea3d.core.geometry.holes import fit_hole
+
+    notes = []
+    for bolt in load_case.bolts:
+        if bolt.preload <= 0:
+            continue
+        hole = fit_hole(surface, bolt.faces, bolt.washer)
+        for side, area in zip(("head", "nut"), hole.bearing_areas, strict=True):
+            if area > 0:
+                notes.append(
+                    f"{bolt.name}: preload {bolt.preload:g} N on {area:.1f} mm² under the "
+                    f"{side}, {bolt.preload / area:.1f} MPa"
+                )
+    return notes
 
 
 def table_densities(density: float) -> list[float]:
@@ -223,7 +377,13 @@ def _turned_load_case(load_case: LoadCase, R: np.ndarray) -> LoadCase:
                     axes[int(np.argmax(np.abs(R[:, a])))] = True
             support = support.model_copy(update={"axes": tuple(axes)})
         supports.append(support)
-    return load_case.model_copy(update={"loads": tuple(loads), "supports": tuple(supports)})
+    bolts = []
+    for bolt in load_case.bolts:
+        turned = R @ np.array(bolt.force, dtype=float)
+        bolts.append(bolt.model_copy(update={"force": tuple(float(f) for f in turned)}))
+    return load_case.model_copy(
+        update={"loads": tuple(loads), "supports": tuple(supports), "bolts": tuple(bolts)}
+    )
 
 
 def _write_fields(path: Path, tetmesh, result, safety) -> None:
@@ -255,19 +415,33 @@ def _write_fields(path: Path, tetmesh, result, safety) -> None:
     )
 
 
-def _write_summary(path, request, result, safety, points, sf_range, notes) -> None:
+def _write_summary(
+    path,
+    request,
+    load_case,
+    result,
+    safety,
+    points,
+    sf_range,
+    notes,
+    cases=(),
+    mass=None,
+    inputs=None,
+) -> None:
     import yaml
 
     from fea3d.core.geometry.regions import Region
 
     region_names = {Region.WALL: "walls", Region.SOLID: "top_bottom", Region.INFILL: "infill"}
     summary = {
-        "load_case": request.load_case.name,
+        "load_case": load_case.name,
         "orientation": [request.orientation.rx, request.orientation.ry, request.orientation.rz],
         "safety_factor": None
         if sf_range is None
         else {"low": sf_range[0], "nominal": sf_range[1], "high": sf_range[2]},
         "max_displacement_mm": result.max_displacement,
+        "mass_g": mass,
+        "settings": dict(request.settings),
         "max_von_mises_mpa": float(result.von_mises.max()),
         "max_s33_mpa": float(safety.local_stress[:, 2].max()),
         "equilibrium_error": result.equilibrium_error,
@@ -284,4 +458,8 @@ def _write_summary(path, request, result, safety, points, sf_range, notes) -> No
         "notes": list(notes),
         "fields_file": "fields.vtu",
     }
+    if inputs:
+        summary["inputs"] = inputs
+    if cases:
+        summary["cases"] = list(cases)
     path.write_text(yaml.safe_dump(summary, sort_keys=False, allow_unicode=True), encoding="utf-8")

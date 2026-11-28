@@ -3,14 +3,28 @@ Bambu Studio): white or charcoal panels, teal accent, orange for what is selecte
 bar of tabs on top and a rounded teal button to calculate.
 
 Only the look is borrowed (colours, sizes, layout); the style sheet below is our own.
-Fusion style, a palette and a style sheet, including the dock panels of QtAds. Inter is
-used when it is installed.
+Fusion style, a palette and a style sheet, including the dock panels of QtAds.
+
+Pedido 30, the design system: colours are the tokens below (``LIGHT``/``DARK``), sizes
+come from one type scale (``TYPE``, px) and radii (``RADIUS``). The typeface is Inter
+(SIL OFL), from ``assets/fonts`` when it is there, else as installed, else the system's.
 """
 
+from pathlib import Path
+
+from PySide6.QtCore import QByteArray
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QPalette
 from PySide6.QtWidgets import QApplication
 
 from fea3d.ui.icons import icon_file
+
+FONTS_DIR = Path(__file__).parent / "assets" / "fonts"
+FONT_FAMILY = "Inter"
+#: Type scale (px): captions and hints, body text, section titles, dialog titles,
+#: the brand in the top bar, the Home title.
+TYPE = {"caption": 11, "body": 13, "section": 13, "title": 14, "brand": 15, "display": 26}
+#: Corner radii (px): fields, cards and panels, pills (the primary button, search).
+RADIUS = {"field": 3, "card": 6, "pill": 12}
 
 LIGHT = {
     "window": "#ffffff",
@@ -118,7 +132,8 @@ def style_sheet(c: dict[str, str]) -> str:
         background: {c["topbar"]}; border: none; padding: 5px 10px; spacing: 4px;
     }}
     QToolBar#topbar QLabel#brand {{
-        color: {c["topbar_text"]}; font-weight: 700; font-size: 15px; padding: 0 14px 0 4px;
+        color: {c["topbar_text"]}; font-weight: 700; font-size: {TYPE["brand"]}px;
+        padding: 0 14px 0 4px;
     }}
     QToolBar#topbar QToolButton {{
         color: {c["topbar_muted"]}; background: transparent; border: none;
@@ -144,7 +159,7 @@ def style_sheet(c: dict[str, str]) -> str:
     QPushButton:pressed, QPushButton:checked {{ background: {c["button_down"]}; }}
     QPushButton:disabled {{ background: {c["disabled_bg"]}; color: {c["disabled"]}; }}
     QPushButton#primary {{
-        background: {c["accent"]}; color: #ffffff; border-radius: 12px;
+        background: {c["accent"]}; color: #ffffff; border-radius: {RADIUS["pill"]}px;
         padding: 0 18px; min-height: 26px; font-weight: 600;
     }}
     QPushButton#primary:hover {{ background: {c["accent_hover"]}; }}
@@ -257,7 +272,7 @@ def style_sheet(c: dict[str, str]) -> str:
     QFrame#conditionDialog {{
         background: {c["window"]}; border: 1px solid {c["border"]}; border-radius: 6px;
     }}
-    QLabel#dialogTitle {{ color: {c["text"]}; font-weight: 600; font-size: 14px; }}
+    QLabel#dialogTitle {{ color: {c["text"]}; font-weight: 600; font-size: {TYPE["title"]}px; }}
     QFrame#facesField {{
         background: {c["focus_bg"]}; border: 1.5px solid {c["accent"]}; border-radius: 4px;
     }}
@@ -335,7 +350,7 @@ def style_sheet(c: dict[str, str]) -> str:
 
     /* Home tab */
     QWidget#home {{ background: {c["window"]}; }}
-    QLabel#homeTitle {{ color: {c["text"]}; font-size: 26px; font-weight: 700; }}
+    QLabel#homeTitle {{ color: {c["text"]}; font-size: {TYPE["display"]}px; font-weight: 700; }}
     QFrame#homeLine {{ background: {c["separator"]}; border: none; }}
     QListWidget#recent::item {{ padding: 8px 6px; }}
     QPushButton#link {{
@@ -344,6 +359,21 @@ def style_sheet(c: dict[str, str]) -> str:
     QPushButton#link:hover {{ text-decoration: underline; }}
 
     /* Speed dial (Space) */
+    /* Tabs (Preferences) */
+    QTabWidget::pane {{
+        border: 1px solid {c["separator"]}; border-radius: {RADIUS["card"]}px; top: -1px;
+    }}
+    QTabBar::tab {{
+        background: transparent; color: {c["muted"]}; padding: 6px 14px;
+        border: none; border-bottom: 2px solid transparent; font-weight: 600;
+    }}
+    QTabBar::tab:selected {{ color: {c["text"]}; border-bottom-color: {c["accent"]}; }}
+    QTabBar::tab:hover:!selected {{ color: {c["text"]}; }}
+
+    /* Captions and hints */
+    QLabel#muted, QLabel#hint, QLabel#check {{ font-size: {TYPE["caption"] + 1}px; }}
+    QToolTip {{ border-radius: {RADIUS["field"]}px; }}
+
     QFrame#speedDial {{
         background: {c["window"]}; border: 1px solid {c["border"]}; border-radius: 8px;
     }}
@@ -382,6 +412,26 @@ def dock_style_sheet(c: dict[str, str]) -> str:
     )
 
 
+_loaded: str | None = None
+
+
+def load_fonts() -> str | None:
+    """Add the bundled fonts once; the family to use (Inter) if it is there at all."""
+    global _loaded
+    if _loaded is None:
+        found = []
+        for path in sorted(FONTS_DIR.glob("*")):
+            if path.suffix.lower() in (".ttf", ".otf", ".ttc"):
+                # From the bytes: on macOS loading by path fails for files with extended
+                # attributes (downloaded, iCloud), while the data loads fine.
+                index = QFontDatabase.addApplicationFontFromData(QByteArray(path.read_bytes()))
+                found += QFontDatabase.applicationFontFamilies(index) if index >= 0 else []
+        families = found + QFontDatabase.families()
+        # The variable font is "Inter Variable"; installed static fonts are "Inter".
+        _loaded = next((f for f in families if f in (FONT_FAMILY, f"{FONT_FAMILY} Variable")), "")
+    return _loaded or None
+
+
 def apply_theme(app: QApplication, theme: str) -> None:
     c = colours(theme)
     app.setStyle("Fusion")
@@ -411,8 +461,9 @@ def apply_theme(app: QApplication, theme: str) -> None:
     ):
         palette.setColor(QPalette.ColorGroup.Disabled, role, QColor(c["disabled"]))
     app.setPalette(palette)
-    if "Inter" in QFontDatabase.families():
-        font = QFont("Inter")
+    family = load_fonts()
+    if family:
+        font = QFont(family)
         font.setPointSizeF(app.font().pointSizeF())
         app.setFont(font)
     app.setStyleSheet(style_sheet(c))

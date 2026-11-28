@@ -86,7 +86,7 @@ def facets_for_faces(
 def boundaries_for_load_case(
     mesh: MeshTet, surface: trimesh.Trimesh, load_case: LoadCase
 ) -> list[Boundary]:
-    """Solver conditions for the supports and loads of ``load_case`` (internal units)."""
+    """Solver conditions for the supports, loads and bolts of ``load_case``."""
     boundaries = []
     for support in load_case.supports:
         facets = facets_for_faces(mesh, surface, support.faces)
@@ -96,4 +96,38 @@ def boundaries_for_load_case(
         facets = facets_for_faces(mesh, surface, load.faces)
         value = np.array(load.force, dtype=float) if load.type == "force" else load.pressure
         boundaries.append(Boundary(load.type, facets, value, name=load.name))
+    for bolt in load_case.bolts:
+        boundaries += bolt_boundaries(mesh, surface, bolt)
     return boundaries
+
+
+def bolt_boundaries(mesh: MeshTet, surface: trimesh.Trimesh, bolt) -> list[Boundary]:
+    """A bolt (pedido 26): the hole wall on a rigid spider (RBE2) to the bolt axis, with
+    the bolt's force there, or held when the bolt holds the part; the preload pushing on
+    the bearing faces around both ends (or, with one end only, back on the hole wall)."""
+    from fea3d.core.geometry.holes import fit_hole
+
+    hole = fit_hole(surface, bolt.faces, bolt.washer)
+    wall = facets_for_faces(mesh, surface, bolt.faces)
+    if bolt.holds:
+        result = [Boundary("fixed", wall, name=bolt.name)]
+    else:
+        force = np.array(bolt.force, dtype=float)
+        result = [Boundary("rigid", wall, force, name=bolt.name, point=hole.centre)]
+    if bolt.preload > 0:
+        ends = [e for e in hole.ends if len(e)]
+        if not ends:
+            raise SolverError(f"no flat face around the ends of the hole of '{bolt.name}'")
+        for k, end in enumerate(hole.ends):
+            if not len(end):
+                continue
+            facing = -1.0 if k == 0 else 1.0  # outward normal of that end, along the axis
+            push = -facing * bolt.preload * hole.axis
+            facets = facets_for_faces(mesh, surface, end)
+            result.append(Boundary("force", facets, push, name=f"{bolt.name} preload {k}"))
+        if len(ends) == 1:  # into a thread: the hole wall pulls back
+            k = 0 if len(hole.ends[0]) else 1
+            facing = -1.0 if k == 0 else 1.0
+            back = facing * bolt.preload * hole.axis
+            result.append(Boundary("force", wall, back, name=f"{bolt.name} thread"))
+    return result

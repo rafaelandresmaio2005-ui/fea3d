@@ -48,7 +48,7 @@ _MOTIONS = (
     "turn about y",
     "turn about z",
 )
-_KINDS = ("force", "pressure", "fixed", "sliding")
+_KINDS = ("force", "pressure", "fixed", "sliding", "rigid")
 
 
 class SolverError(ValueError):
@@ -65,12 +65,17 @@ class Boundary:
     name: str = ""
     #: For "fixed": which of x, y, z are held (all by default).
     axes: tuple[bool, bool, bool] = (True, True, True)
+    #: For "rigid" (RBE2, pedido 26): the facets move as one rigid body with a master
+    #: node at ``point``, where the force ``value`` (3,) acts.
+    point: np.ndarray | None = None
 
     def __post_init__(self):
         if self.kind not in _KINDS:
             raise SolverError(f"unknown boundary condition '{self.kind}'")
         if len(self.facets) == 0:
             raise SolverError(f"'{self.name or self.kind}' has no facets on the mesh")
+        if self.kind == "rigid" and (np.shape(self.value) != (3,) or self.point is None):
+            raise SolverError(f"the rigid link '{self.name}' needs a point and a force")
         if self.kind == "force" and np.shape(self.value) != (3,):
             raise SolverError(f"the force '{self.name}' needs three components")
         if self.kind == "pressure" and np.ndim(self.value) != 0:
@@ -237,11 +242,82 @@ def constraint_basis(basis: Basis, boundaries: Sequence[Boundary], order: int):
     return sp.csr_matrix((values, (rows, cols)), shape=(basis.N, column))
 
 
+def add_rigid_links(
+    basis: Basis, T: sp.csr_matrix, boundaries: Sequence[Boundary], order: int
+) -> tuple[sp.csr_matrix, np.ndarray, np.ndarray]:
+    """RBE2 links (pedido 26): the points of each rigid link's facets follow a master node
+    (3 translations, 3 rotations), appended as 6 more columns of T per link.
+
+    Returns T, the master force vector (one entry per column of T) and the points of the
+    links (whose residuals are the forces the links pass on, not support reactions). A
+    point held by a support stays held.
+    """
+    links = [b for b in boundaries if b.kind == "rigid"]
+    if not links:
+        return T, np.zeros(T.shape[1]), np.zeros(0, dtype=np.int64)
+    mesh = basis.mesh
+    xyz = basis.doflocs[:, ::3].T  # (points, 3)
+    T = T.tolil()
+    columns = T.shape[1]
+    master_force = []
+    linked = []
+    held_points = np.flatnonzero(np.asarray(abs(T).sum(axis=1)).ravel()[::3] == 0)
+    held = np.zeros(len(xyz), dtype=bool)
+    held[held_points] = True
+    blocks = []
+    for link in links:
+        points = np.unique(_facet_points(mesh, link.facets, order))
+        points = points[~held[points]]
+        if not len(points):  # all held by supports: nothing for the link to move
+            continue
+        linked.append(points)
+        r = xyz[points] - np.asarray(link.point, dtype=float)
+        rows, cols, values = [], [], []
+        for k, p in enumerate(points):
+            x, y, z = r[k]
+            # u = u_m + theta x r
+            G = np.array([[1, 0, 0, 0, z, -y], [0, 1, 0, -z, 0, x], [0, 0, 1, y, -x, 0]])
+            for c in range(3):
+                for j in range(6):
+                    if G[c, j] != 0:
+                        rows.append(3 * p + c)
+                        cols.append(columns + j)
+                        values.append(G[c, j])
+        blocks.append((points, rows, cols, values))
+        master_force += [*np.asarray(link.value, dtype=float), 0.0, 0.0, 0.0]
+        columns += 6
+    if not blocks:
+        return T.tocsr(), np.zeros(T.shape[1]), np.zeros(0, dtype=np.int64)
+    T = T.tocsr()
+    T.resize((T.shape[0], columns))
+    slave_dofs = np.concatenate([(3 * pts[:, None] + np.arange(3)).ravel() for pts, *_ in blocks])
+    keep = np.ones(T.shape[0])
+    keep[slave_dofs] = 0
+    T = sp.diags(keep) @ T  # the linked points lose their own free directions
+    extra = sp.csr_matrix(
+        (
+            np.concatenate([np.asarray(v, float) for *_, v in blocks]),
+            (
+                np.concatenate([r for _, r, _, _ in blocks]),
+                np.concatenate([c for _, _, c, _ in blocks]),
+            ),
+        ),
+        shape=T.shape,
+    )
+    T = (T + extra).tocsr()
+    T = T[:, np.flatnonzero(np.asarray(abs(T).sum(axis=0)).ravel() > 0)]  # drop empty columns
+    force = np.zeros(T.shape[1])
+    force[-len(master_force) :] = master_force
+    return T, force, np.concatenate(linked)
+
+
 def free_motions(basis: Basis, T: sp.csr_matrix) -> list[str]:
     """Rigid motions of the whole part that the supports allow."""
     motions = rigid_motions(basis)
-    # A motion is allowed if the free directions reproduce it exactly.
-    left = motions - T @ (T.T @ motions)
+    # A motion is allowed if the free directions reproduce it exactly (least squares in
+    # the columns of T, which are orthonormal except for the rigid links' masters).
+    TtT = (T.T @ T).tocsc()
+    left = motions - T @ spl.spsolve(TtT, T.T @ motions).reshape(T.shape[1], -1)
     _, s, vt = np.linalg.svd(left, full_matrices=False)
     scale = np.linalg.norm(motions, axis=0).max()
     free = vt[s < 1e-9 * scale * np.sqrt(len(motions))]
@@ -312,18 +388,24 @@ def solve_static(
     K = assemble_stiffness(basis, stiffness, B)
     f, applied = load_vector(basis, boundaries)
     T = constraint_basis(basis, boundaries, order)
+    T, master_force, linked = add_rigid_links(basis, T, boundaries, order)
+    for link in boundaries:
+        if link.kind == "rigid":
+            applied = applied + np.asarray(link.value, dtype=float)
     if free := free_motions(basis, T):
         raise SolverError("the supports leave the part free to " + ", ".join(free))
     K_free = (T.T @ K @ T).tocsr()
-    f_free = T.T @ f
+    f_free = T.T @ f + master_force
     notes = []
     if K_free.shape[0] <= DIRECT_LIMIT:
         q = spl.spsolve(K_free.tocsc(), f_free)
         iterations = 0
     else:
+        TtT = (T.T @ T).tocsc()
+        near_null = spl.spsolve(TtT, T.T @ rigid_motions(basis)).reshape(T.shape[1], -1)
         solver = pyamg.smoothed_aggregation_solver(
             K_free,
-            B=T.T @ rigid_motions(basis),
+            B=near_null,
             symmetry="symmetric",
             strength=("symmetric", {"theta": 0.05}),
         )
@@ -337,8 +419,9 @@ def solve_static(
             notes.append(f"the solver stopped at a relative residual of {reached:.1e}")
     u = T @ q
     stress = element_stress(basis, stiffness, B, u)
-    residual = K @ u - f  # the support reactions, on the constrained dofs
-    reaction = residual.reshape(-1, 3).sum(axis=0)
+    residual = (K @ u - f).reshape(-1, 3)  # the support reactions, on the held dofs
+    residual[linked] = 0  # what the rigid links pass on is not a support reaction
+    reaction = residual.sum(axis=0)
     return StaticResult(
         mesh=mesh,
         order=order,

@@ -4,6 +4,70 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>Export PDF report…</source>
+        <translation>Exportar relatório PDF…</translation>
+    </message>
+    <message>
+        <source>Export maps as PNG…</source>
+        <translation>Exportar mapas em PNG…</translation>
+    </message>
+    <message>
+        <source>Export fields for ParaView…</source>
+        <translation>Exportar campos para o ParaView…</translation>
+    </message>
+    <message>
+        <source>No results</source>
+        <translation>Sem resultados</translation>
+    </message>
+    <message>
+        <source>Calculate first.</source>
+        <translation>Calcula primeiro.</translation>
+    </message>
+    <message>
+        <source>Export PDF report</source>
+        <translation>Exportar relatório PDF</translation>
+    </message>
+    <message>
+        <source>Cannot export</source>
+        <translation>Não foi possível exportar</translation>
+    </message>
+    <message>
+        <source>Report saved: {0}</source>
+        <translation>Relatório gravado: {0}</translation>
+    </message>
+    <message>
+        <source>Export maps as PNG</source>
+        <translation>Exportar mapas em PNG</translation>
+    </message>
+    <message>
+        <source>{0} maps saved in {1}</source>
+        <translation>{0} mapas gravados em {1}</translation>
+    </message>
+    <message>
+        <source>Export fields for ParaView</source>
+        <translation>Exportar campos para o ParaView</translation>
+    </message>
+    <message>
+        <source>VTK (*.vtk *.vtu)</source>
+        <translation>VTK (*.vtk *.vtu)</translation>
+    </message>
+    <message>
+        <source>Fields saved: {0}</source>
+        <translation>Campos gravados: {0}</translation>
+    </message>
+    <message>
+        <source>Settings recommended in {0}</source>
+        <translation>Definições recomendadas em {0}</translation>
+    </message>
+    <message>
+        <source>Bolt</source>
+        <translation>Parafuso</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Mostrar</translation>
+    </message>
+    <message>
         <source>Clear the list</source>
         <translation>Limpar a lista</translation>
     </message>
@@ -302,6 +366,78 @@
 <context>
     <name>LoadCasePanel</name>
     <message>
+        <source>Recommend settings…</source>
+        <translation>Recomendar definições…</translation>
+    </message>
+    <message>
+        <source>The walls, infill and layers with the least plastic that reach a goal</source>
+        <translation>As paredes, o enchimento e as camadas com menos plástico que cumprem um objetivo</translation>
+    </message>
+    <message>
+        <source>Looking for the best settings…</source>
+        <translation>À procura das melhores definições…</translation>
+    </message>
+    <message>
+        <source>sample {0}</source>
+        <translation>amostra {0}</translation>
+    </message>
+    <message>
+        <source>confirming {0}</source>
+        <translation>a confirmar {0}</translation>
+    </message>
+    <message>
+        <source>Settings recommended.</source>
+        <translation>Definições recomendadas.</translation>
+    </message>
+    <message>
+        <source>Bolt</source>
+        <translation>Parafuso</translation>
+    </message>
+    <message>
+        <source>New load case</source>
+        <translation>Novo caso de carga</translation>
+    </message>
+    <message>
+        <source>Load case</source>
+        <translation>Caso de carga</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Mudar o nome…</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Duplicar</translation>
+    </message>
+    <message>
+        <source>Each load case is calculated; the results open on the worst one.</source>
+        <translation>Todos os casos de carga são calculados; os resultados abrem no pior.</translation>
+    </message>
+    <message>
+        <source>Load case {0}</source>
+        <translation>Caso de carga {0}</translation>
+    </message>
+    <message>
+        <source>Rename load case</source>
+        <translation>Mudar o nome do caso de carga</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nome</translation>
+    </message>
+    <message>
+        <source>holds</source>
+        <translation>segura</translation>
+    </message>
+    <message>
+        <source>preload {0}</source>
+        <translation>pré-carga {0}</translation>
+    </message>
+    <message>
+        <source>{0}: {1}</source>
+        <translation>{0}: {1}</translation>
+    </message>
+    <message>
         <source>Study</source>
         <translation>Estudo</translation>
     </message>
@@ -548,6 +684,10 @@
 </context>
 <context>
     <name>ResultsPanel</name>
+    <message>
+        <source>Load case</source>
+        <translation>Caso de carga</translation>
+    </message>
     <message>
         <source>Back to the load case</source>
         <translation>Voltar ao caso de carga</translation>
@@ -875,6 +1015,34 @@ Deslocamento {3}
 <context>
     <name>ConditionDialog</name>
     <message>
+        <source>The bolt holds the part (a support)</source>
+        <translation>O parafuso segura a peça (um apoio)</translation>
+    </message>
+    <message>
+        <source>Force the bolt puts on the part</source>
+        <translation>Força que o parafuso faz na peça</translation>
+    </message>
+    <message>
+        <source>Preload</source>
+        <translation>Pré-carga</translation>
+    </message>
+    <message>
+        <source>Washer ⌀</source>
+        <translation>⌀ da anilha</translation>
+    </message>
+    <message>
+        <source>Diameter the head and the nut press on; 0: twice the hole</source>
+        <translation>Diâmetro onde a cabeça e a porca apertam; 0: o dobro do furo</translation>
+    </message>
+    <message>
+        <source>Hole ⌀ {0}, {1} long</source>
+        <translation>Furo ⌀ {0}, com {1} de comprimento</translation>
+    </message>
+    <message>
+        <source>Pick the wall of a round hole.</source>
+        <translation>Escolhe a parede de um furo redondo.</translation>
+    </message>
+    <message>
         <source>Faces</source>
         <translation>Faces</translation>
     </message>
@@ -1056,6 +1224,120 @@ Deslocamento {3}
     <message>
         <source>Type a command or a parameter</source>
         <translation>Escreve um comando ou um parâmetro</translation>
+    </message>
+</context>
+<context>
+    <name>GoalDialog</name>
+    <message>
+        <source>Recommend settings</source>
+        <translation>Recomendar definições</translation>
+    </message>
+    <message>
+        <source>FEA3D varies the walls, the infill and the top and bottom layers, analyses each sample, and looks for the settings with the least plastic that reach the goal. Each analysis takes about as long as one calculation.</source>
+        <translation>O FEA3D varia as paredes, o enchimento e as camadas de topo e base, analisa cada amostra e procura as definições com menos plástico que cumprem o objetivo. Cada análise demora mais ou menos o mesmo que um cálculo.</translation>
+    </message>
+    <message>
+        <source>Safety factor at least</source>
+        <translation>Coeficiente de segurança mínimo</translation>
+    </message>
+    <message>
+        <source>Deflection at most</source>
+        <translation>Deslocamento máximo</translation>
+    </message>
+    <message>
+        <source>Analyses to sample</source>
+        <translation>Análises de amostragem</translation>
+    </message>
+</context>
+<context>
+    <name>RecommendationDialog</name>
+    <message>
+        <source>Recommended settings</source>
+        <translation>Definições recomendadas</translation>
+    </message>
+    <message>
+        <source>Goal: safety factor at least {0}</source>
+        <translation>Objetivo: coeficiente de segurança de pelo menos {0}</translation>
+    </message>
+    <message>
+        <source>, deflection at most {0}</source>
+        <translation>, deslocamento de no máximo {0}</translation>
+    </message>
+    <message>
+        <source>{0} of {1} sampled analyses worked.</source>
+        <translation>{0} de {1} análises de amostragem correram bem.</translation>
+    </message>
+    <message>
+        <source>No setting in the range reaches the goal.</source>
+        <translation>Nenhuma definição dentro dos limites cumpre o objetivo.</translation>
+    </message>
+    <message>
+        <source>Walls</source>
+        <translation>Paredes</translation>
+    </message>
+    <message>
+        <source>Infill</source>
+        <translation>Enchimento</translation>
+    </message>
+    <message>
+        <source>Top/bottom layers</source>
+        <translation>Camadas topo/base</translation>
+    </message>
+    <message>
+        <source>SF predicted</source>
+        <translation>CS previsto</translation>
+    </message>
+    <message>
+        <source>SF confirmed</source>
+        <translation>CS confirmado</translation>
+    </message>
+    <message>
+        <source>Deflection</source>
+        <translation>Deslocamento</translation>
+    </message>
+    <message>
+        <source>Mass</source>
+        <translation>Massa</translation>
+    </message>
+    <message>
+        <source>Goal</source>
+        <translation>Objetivo</translation>
+    </message>
+    <message>
+        <source>Least plastic first. Predicted values come from the response surface (fit of the safety factor: R² {0}); confirmed ones from analysing the setting again. To check in N2, slice the exported 3MF and analyse its G-code.</source>
+        <translation>Primeiro a que usa menos plástico. Os valores previstos vêm da superfície de resposta (ajuste do coeficiente de segurança: R² {0}); os confirmados, de voltar a analisar essa definição. Para confirmar em N2, fatia o 3MF exportado e analisa o G-code.</translation>
+    </message>
+    <message>
+        <source>Show the results</source>
+        <translation>Ver os resultados</translation>
+    </message>
+    <message>
+        <source>Export 3MF…</source>
+        <translation>Exportar 3MF…</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Fechar</translation>
+    </message>
+    <message>
+        <source>Export 3MF</source>
+        <translation>Exportar 3MF</translation>
+    </message>
+    <message>
+        <source>3MF projects (*.3mf)</source>
+        <translation>Projetos 3MF (*.3mf)</translation>
+    </message>
+    <message>
+        <source>Cannot export</source>
+        <translation>Não foi possível exportar</translation>
+    </message>
+    <message>
+        <source>3MF exported</source>
+        <translation>3MF exportado</translation>
+    </message>
+    <message>
+        <source>Saved {0}. Open it in Bambu Studio or Orca Slicer and slice it.</source>
+        <translation>Gravado {0}. Abre-o no Bambu Studio ou no Orca Slicer e fatia-o.</translation>
     </message>
 </context>
 </TS>

@@ -19,11 +19,13 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QMenu,
     QProgressBar,
     QPushButton,
     QSpinBox,
+    QToolButton,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -33,6 +35,7 @@ from PySide6.QtWidgets import (
 from fea3d.compute.executor import ComputeJob, JobState
 from fea3d.compute.pipeline import AnalysisRequest
 from fea3d.core.schemas.loads import (
+    Bolt,
     FixedSupport,
     ForceLoad,
     LoadCase,
@@ -44,15 +47,27 @@ from fea3d.ui.preferences import Preferences
 from fea3d.ui.sidebar import ParameterRow, ParameterSearch, SettingsBox
 
 SUPPORT_KINDS = ("fixed", "sliding")
-LOAD_KINDS = ("force", "pressure")
+LOAD_KINDS = ("force", "pressure", "bolt")
 _ITEM_ROLE = Qt.ItemDataRole.UserRole
-KIND_ICONS = {"fixed": "anchor", "sliding": "rollers", "force": "arrow", "pressure": "pressure"}
-KIND_COLOURS = {"fixed": "#2f80ed", "sliding": "#2f80ed", "force": "#d01b1b", "pressure": "#d01b1b"}
+KIND_ICONS = {
+    "fixed": "anchor",
+    "sliding": "rollers",
+    "force": "arrow",
+    "pressure": "pressure",
+    "bolt": "bolt",
+}
+KIND_COLOURS = {
+    "fixed": "#2f80ed",
+    "sliding": "#2f80ed",
+    "force": "#d01b1b",
+    "pressure": "#d01b1b",
+    "bolt": "#8e44ad",
+}
 
 
 @dataclass
 class LoadItem:
-    kind: str  # fixed, sliding, force, pressure
+    kind: str  # fixed, sliding, force, pressure, bolt
     name: str
     triangles: np.ndarray
     value: tuple[float, float, float] | float | None = None  # internal units
@@ -61,6 +76,11 @@ class LoadItem:
     #: force: "normal" (value = magnitude pushing into the faces) or "vector".
     direction: str = "vector"
     magnitude: float = 0.0  # N, for a force normal to the faces
+    #: bolt (pedido 26): preload (N), washer diameter (mm, 0 = twice the hole's), and
+    #: whether it holds the part (a support) instead of carrying ``value`` as a force.
+    preload: float = 0.0
+    washer: float = 0.0
+    holds: bool = False
     suppressed: bool = False
     uid: int = field(default=0)
 
@@ -72,11 +92,32 @@ class LoadItem:
             return SlidingSupport(name=self.name, faces=faces)
         if self.kind == "force":
             return ForceLoad(name=self.name, faces=faces, force=tuple(self.value))
+        if self.kind == "bolt":
+            return Bolt(
+                name=self.name,
+                faces=faces,
+                force=tuple(self.value),
+                preload=self.preload,
+                washer=self.washer,
+                holds=self.holds,
+            )
         return PressureLoad(name=self.name, faces=faces, pressure=float(self.value))
 
     @property
     def is_support(self) -> bool:
-        return self.kind in SUPPORT_KINDS
+        return self.kind in SUPPORT_KINDS or (self.kind == "bolt" and self.holds)
+
+    @property
+    def is_load(self) -> bool:
+        return self.kind in ("force", "pressure") or (self.kind == "bolt" and not self.holds)
+
+
+@dataclass
+class Case:
+    """One load case of the study: its name and its supports, loads and bolts."""
+
+    name: str
+    items: list[LoadItem] = field(default_factory=list)
 
 
 class LoadCasePanel(QWidget):
@@ -84,6 +125,8 @@ class LoadCasePanel(QWidget):
     finished = Signal(str)
     #: The comparison of orientations finished; its folder.
     compared = Signal(str)
+    #: The recommendation of settings finished (pedido 27); its folder.
+    recommended = Signal(str)
     #: Items changed (added, edited, suppressed, deleted), for the 3D view.
     items_changed = Signal()
     #: Asks the window to edit an item again (double click or Edit in the tree).
@@ -95,7 +138,8 @@ class LoadCasePanel(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.items: list[LoadItem] = []
+        self.cases: list[Case] = [Case("")]  # named in retranslate
+        self.case_index = 0
         self.selection = np.zeros(0, dtype=np.int64)
         self.selection_area = 0.0
         self.preferences = Preferences()
@@ -134,6 +178,24 @@ class LoadCasePanel(QWidget):
 
         # The study: supports and loads, in a tree.
         self.study_box = SettingsBox("study")
+        case_row = QHBoxLayout()
+        self.case_combo = QComboBox()
+        self.case_combo.currentIndexChanged.connect(self.set_case)
+        self.add_case_button = QToolButton()
+        self.add_case_button.setText("+")
+        self.add_case_button.clicked.connect(self.add_case)
+        self.case_menu_button = QToolButton()
+        self.case_menu_button.setText("⋯")
+        self.case_menu_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.case_menu = QMenu(self.case_menu_button)
+        self.rename_case_action = self.case_menu.addAction("", self._ask_rename_case)
+        self.copy_case_action = self.case_menu.addAction("", lambda: self.add_case(copy=True))
+        self.remove_case_action = self.case_menu.addAction("", self.remove_case)
+        self.case_menu_button.setMenu(self.case_menu)
+        case_row.addWidget(self.case_combo, 1)
+        case_row.addWidget(self.add_case_button)
+        case_row.addWidget(self.case_menu_button)
+        self.study_box.layout_.addLayout(case_row)
         self.selection_label = QLabel()
         self.selection_label.setObjectName("muted")
         self.selection_label.setWordWrap(True)
@@ -183,8 +245,10 @@ class LoadCasePanel(QWidget):
         self.cancel_button.clicked.connect(self.cancel)
         self.compare_button = QPushButton()
         self.compare_button.clicked.connect(self.compare)
+        self.recommend_button = QPushButton()  # the window asks for the goal first
         buttons.addWidget(self.run_button)
         buttons.addWidget(self.compare_button)
+        buttons.addWidget(self.recommend_button)
         buttons.addWidget(self.cancel_button)
         layout.addLayout(buttons)
         self.progress = QProgressBar()
@@ -224,9 +288,21 @@ class LoadCasePanel(QWidget):
             "sliding": self.tr("Sliding support"),
             "force": self.tr("Force"),
             "pressure": self.tr("Pressure"),
+            "bolt": self.tr("Bolt"),
         }
 
     def retranslate(self) -> None:
+        if self.cases[0].name == "":
+            self.cases[0].name = self.default_case_name(1)
+        self._fill_cases()
+        self.add_case_button.setToolTip(self.tr("New load case"))
+        self.case_menu_button.setToolTip(self.tr("Load case"))
+        self.rename_case_action.setText(self.tr("Rename…"))
+        self.copy_case_action.setText(self.tr("Duplicate"))
+        self.remove_case_action.setText(self.tr("Delete"))
+        self.case_combo.setToolTip(
+            self.tr("Each load case is calculated; the results open on the worst one.")
+        )
         muted = self.palette().placeholderText().color().name()
         self.material_box.set_title(self.tr("Material"), muted)
         self.study_box.set_title(self.tr("Study"), KIND_COLOURS["fixed"])
@@ -256,6 +332,10 @@ class LoadCasePanel(QWidget):
         self._material_changed()
         self.run_button.setText(self.tr("Calculate"))
         self.compare_button.setText(self.tr("Compare 6 orientations"))
+        self.recommend_button.setText(self.tr("Recommend settings…"))
+        self.recommend_button.setToolTip(
+            self.tr("The walls, infill and layers with the least plastic that reach a goal")
+        )
         self.cancel_button.setText(self.tr("Cancel"))
         self.set_preferences(self.preferences)
         self._update()
@@ -293,9 +373,83 @@ class LoadCasePanel(QWidget):
     def set_object(self, project: str | Path | None, object_id: int | None) -> None:
         self.project = None if project is None else Path(project)
         self.object_id = object_id
-        self.items.clear()
+        self.cases = [Case(self.default_case_name(1))]
+        self.case_index = 0
         self._counters = dict.fromkeys(self._counters, 0)
+        self._fill_cases()
         self.set_selection(np.zeros(0, dtype=np.int64), 0.0)
+
+    # ----- load cases (pedido 26) -----
+
+    @property
+    def items(self) -> list[LoadItem]:
+        """The supports, loads and bolts of the load case shown."""
+        return self.cases[self.case_index].items
+
+    def default_case_name(self, number: int) -> str:
+        return self.tr("Load case {0}").format(number)
+
+    def _fill_cases(self) -> None:
+        if not hasattr(self, "case_combo"):
+            return
+        self.case_combo.blockSignals(True)
+        self.case_combo.clear()
+        for case in self.cases:
+            self.case_combo.addItem(case.name)
+        self.case_combo.setCurrentIndex(self.case_index)
+        self.case_combo.blockSignals(False)
+        self.remove_case_action.setEnabled(len(self.cases) > 1)
+
+    def set_case(self, index: int) -> None:
+        if 0 <= index < len(self.cases) and index != self.case_index:
+            self.case_index = index
+            self._fill_cases()
+            self._changed()
+
+    def add_case(self, copy: bool = False) -> Case:
+        """A new, empty load case (or a copy of the one shown), and show it."""
+        number = len(self.cases) + 1
+        names = {c.name for c in self.cases}
+        while self.default_case_name(number) in names:
+            number += 1
+        case = Case(self.default_case_name(number))
+        if copy:
+            for item in self.items:
+                twin = LoadItem(**{**item.__dict__, "triangles": item.triangles.copy()})
+                twin.uid = self._next_uid
+                self._next_uid += 1
+                case.items.append(twin)
+        self.cases.append(case)
+        self.case_index = len(self.cases) - 1
+        self._fill_cases()
+        self._changed()
+        return case
+
+    def remove_case(self) -> None:
+        if len(self.cases) > 1:
+            del self.cases[self.case_index]
+            self.case_index = min(self.case_index, len(self.cases) - 1)
+            self._fill_cases()
+            self._changed()
+
+    def rename_case(self, name: str) -> bool:
+        name = name.strip()
+        others = {c.name for k, c in enumerate(self.cases) if k != self.case_index}
+        if not name or name in others:
+            return False
+        self.cases[self.case_index].name = name
+        self._fill_cases()
+        return True
+
+    def _ask_rename_case(self) -> None:
+        name, ok = QInputDialog.getText(
+            self,
+            self.tr("Rename load case"),
+            self.tr("Name"),
+            text=self.cases[self.case_index].name,
+        )
+        if ok:
+            self.rename_case(name)
 
     def set_selection(self, triangles: np.ndarray, area: float) -> None:
         self.selection = np.asarray(triangles, dtype=np.int64)
@@ -312,6 +466,17 @@ class LoadCasePanel(QWidget):
         length = np.linalg.norm(mean)
         return mean / length if length > 0 else np.zeros(3)
 
+    def hole_of(self, triangles: np.ndarray):
+        """The hole whose wall is ``triangles`` (a Hole), or None if they are not one."""
+        from fea3d.core.geometry.holes import HoleError, fit_hole
+
+        if self.surface is None or len(triangles) < 3:
+            return None
+        try:
+            return fit_hole(self.surface, triangles)
+        except HoleError:
+            return None
+
     # ----- items -----
 
     def add_item(
@@ -321,11 +486,13 @@ class LoadCasePanel(QWidget):
         axes: tuple[bool, bool, bool] = (True, True, True),
         direction: str = "vector",
         triangles: np.ndarray | None = None,
+        **bolt,
     ) -> LoadItem | None:
-        """A support or load on ``triangles`` (default: the picked faces).
+        """A support, load or bolt on ``triangles`` (default: the picked faces).
 
         ``value`` is in display units: the force (x, y, z), or its magnitude when
-        ``direction`` is "normal" (positive pushes into the faces); the pressure.
+        ``direction`` is "normal" (positive pushes into the faces); the pressure. A bolt
+        takes ``preload`` (display force), ``washer`` (display length) and ``holds``.
         """
         triangles = self.selection if triangles is None else np.asarray(triangles, np.int64)
         if triangles.size == 0:
@@ -338,7 +505,7 @@ class LoadCasePanel(QWidget):
             uid=self._next_uid,
         )
         self._next_uid += 1
-        self._set_values(item, value, axes, direction)
+        self._set_values(item, value, axes, direction, **bolt)
         self.items.append(item)
         self._changed()
         return item
@@ -350,13 +517,16 @@ class LoadCasePanel(QWidget):
         axes: tuple[bool, bool, bool] = (True, True, True),
         direction: str = "vector",
         triangles: np.ndarray | None = None,
+        **bolt,
     ) -> None:
         if triangles is not None and len(triangles):
             item.triangles = np.asarray(triangles, np.int64).copy()
-        self._set_values(item, value, axes, direction)
+        self._set_values(item, value, axes, direction, **bolt)
         self._changed()
 
-    def _set_values(self, item: LoadItem, value, axes, direction) -> None:
+    def _set_values(
+        self, item: LoadItem, value, axes, direction, preload=0.0, washer=0.0, holds=False
+    ) -> None:
         item.axes = tuple(bool(a) for a in axes) if item.kind == "fixed" else (True, True, True)
         item.direction = direction if item.kind == "force" else "vector"
         if item.kind == "force":
@@ -369,6 +539,12 @@ class LoadCasePanel(QWidget):
                 item.value = tuple(self.preferences.from_display(v, "force") for v in vector)
         elif item.kind == "pressure":
             item.value = self.preferences.from_display(float(value or 0.0), "stress")
+        elif item.kind == "bolt":
+            vector = value if value is not None else (0.0, 0.0, 0.0)
+            item.value = tuple(self.preferences.from_display(v, "force") for v in vector)
+            item.preload = self.preferences.from_display(float(preload), "force")
+            item.washer = self.preferences.from_display(float(washer), "length")
+            item.holds = bool(holds)
         else:
             item.value = None
 
@@ -388,11 +564,19 @@ class LoadCasePanel(QWidget):
         self._update()
         self.items_changed.emit()
 
-    def load_case(self) -> LoadCase:
-        active = self.active_items()
-        supports = [i.schema() for i in active if i.is_support]
-        loads = [i.schema() for i in active if not i.is_support]
-        return LoadCase(name="load case 1", supports=tuple(supports), loads=tuple(loads))
+    def load_case(self, case: Case | None = None) -> LoadCase:
+        """The load case shown (or ``case``) for the compute process."""
+        case = self.cases[self.case_index] if case is None else case
+        active = [i for i in case.items if not i.suppressed]
+        supports = [i.schema() for i in active if i.kind in SUPPORT_KINDS]
+        loads = [i.schema() for i in active if i.kind in ("force", "pressure")]
+        bolts = [i.schema() for i in active if i.kind == "bolt"]
+        return LoadCase(
+            name=case.name, supports=tuple(supports), loads=tuple(loads), bolts=tuple(bolts)
+        )
+
+    def load_cases(self) -> tuple[LoadCase, ...]:
+        return tuple(self.load_case(case) for case in self.cases)
 
     def describe(self, item: LoadItem) -> str:
         """The value of an item, as text in the display units."""
@@ -405,6 +589,18 @@ class LoadCasePanel(QWidget):
             return f"({values})"
         if item.kind == "pressure":
             return self.preferences.format(item.value, "stress", 3)
+        if item.kind == "bolt":
+            parts = []
+            if item.holds:
+                parts.append(self.tr("holds"))
+            elif np.any(item.value):
+                values = ", ".join(self.preferences.format(v, "force", 3) for v in item.value)
+                parts.append(f"({values})")
+            if item.preload:
+                parts.append(
+                    self.tr("preload {0}").format(self.preferences.format(item.preload, "force", 3))
+                )
+            return "  ".join(parts)
         if item.kind == "fixed" and not all(item.axes):
             return " ".join(f"U{a}" for a, held in zip("xyz", item.axes, strict=True) if held)
         return ""
@@ -479,22 +675,30 @@ class LoadCasePanel(QWidget):
         return [text for _, text in self.issues()]
 
     def issues(self) -> list[tuple[str, str]]:
-        """(what, text) of each problem: "object", "support", "load" or "zero:<uid>"."""
-        active = self.active_items()
+        """(what, text) of each problem: "object", "support", "load", "zero:<uid>", or
+        "case:<k>" for another load case with a problem."""
         found = []
         if self.object_id is None:
             found.append(("object", self.tr("Open a project and choose a part.")))
             return found
-        if not any(i.is_support for i in active):
-            found.append(("support", self.tr("Add a support: Supports in the top bar.")))
-        if not any(not i.is_support for i in active):
-            found.append(("load", self.tr("Add a load: Loads in the top bar.")))
-        for item in active:
-            zero = (item.kind == "force" and not np.any(item.value)) or (
-                item.kind == "pressure" and not item.value
-            )
-            if zero:
-                found.append((f"zero:{item.uid}", self.tr("{0} is zero.").format(item.name)))
+        for k, case in enumerate(self.cases):
+            active = [i for i in case.items if not i.suppressed]
+            problems = []
+            if not any(i.is_support for i in active):
+                problems.append(("support", self.tr("Add a support: Supports in the top bar.")))
+            if not any(i.is_load or (i.kind == "bolt" and i.preload > 0) for i in active):
+                problems.append(("load", self.tr("Add a load: Loads in the top bar.")))
+            for item in active:
+                zero = (item.kind == "force" and not np.any(item.value)) or (
+                    item.kind == "pressure" and not item.value
+                )
+                if zero:
+                    problems.append((f"zero:{item.uid}", self.tr("{0} is zero.").format(item.name)))
+            if k == self.case_index:
+                found = problems + found
+            elif problems:
+                text = self.tr("{0}: {1}").format(case.name, problems[0][1])
+                found.append((f"case:{k}", text))
         return found
 
     def _update(self) -> None:
@@ -516,6 +720,7 @@ class LoadCasePanel(QWidget):
         ready = not problems
         self.run_button.setEnabled(ready and not running)
         self.compare_button.setEnabled(ready and not running)
+        self.recommend_button.setEnabled(ready and not running)
         self.cancel_button.setEnabled(running)
 
     # ----- running -----
@@ -525,7 +730,7 @@ class LoadCasePanel(QWidget):
             project_3mf=str(self.project),
             object=str(self.object_id),
             material=self.material.currentData(),
-            load_case=self.load_case(),
+            load_cases=self.load_cases(),
             edge_length=self.element_size.value(),
             order=self.order.currentData(),
             critical_points=self.critical_count.value(),
@@ -561,6 +766,22 @@ class LoadCasePanel(QWidget):
         self._update()
         return True
 
+    def recommend(self, goal, samples: int | None = None) -> bool:
+        """The settings with the least plastic that reach ``goal`` (pedido 27)."""
+        from fea3d.compute.recommend import RecommendationJob
+
+        if self.project is None or self.object_id is None:
+            return False
+        root = self.results_root or self.project.parent / f"{self.project.stem} FEA3D"
+        self._destination = root / (time.strftime("%Y%m%d-%H%M%S") + "-recommendation")
+        self.job = RecommendationJob(self.request(), self._destination, goal, samples)
+        self.job.start()
+        self.progress.setValue(0)
+        self.status.setText(self.tr("Looking for the best settings…"))
+        self._timer.start()
+        self._update()
+        return True
+
     def cancel(self) -> None:
         if self.job is not None:
             self.job.cancel()
@@ -587,7 +808,16 @@ class LoadCasePanel(QWidget):
                 text = stages.get(stage, stage)
                 if "orientation" in event.data:
                     text = f"{event.data['orientation']}: {text}"
+                if "run" in event.data:
+                    kind, number = event.data["run"].split()
+                    run = self.tr("sample {0}") if kind == "sample" else self.tr("confirming {0}")
+                    text = f"{run.format(number)}: {text}"
                 self.status.setText(text)
+            elif event.kind == "done" and "recommendation" in event.data:
+                self._timer.stop()
+                self.progress.setValue(100)
+                self.status.setText(self.tr("Settings recommended."))
+                self.recommended.emit(str(self._destination))
             elif event.kind == "done" and "best" in event.data:
                 self._timer.stop()
                 self.progress.setValue(100)

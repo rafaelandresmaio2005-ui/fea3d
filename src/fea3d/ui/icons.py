@@ -1,8 +1,11 @@
-"""The app's icons: small line drawings on a 24 x 24 grid, coloured at run time.
+"""The app's icons: line drawings on a 24 x 24 grid, coloured at run time.
 
-Drawn for FEA3D (round caps, 2 px strokes), so the colour follows the theme. ``icon``
-gives a QIcon (crisp on Retina screens, greyed when disabled); ``icon_file`` writes the
-SVG to a cache folder for style sheets, which can only take a file path.
+Pedido 30: the icons come from Lucide (ISC licence, ``assets/lucide`` with its licence)
+when its SVG is there, by the names in ``LUCIDE``; the others, and all of them when the
+folder is empty, are FEA3D's own drawings in the same style (round caps, 2 px strokes).
+The colour follows the theme. ``icon`` gives a QIcon (crisp on Retina screens, greyed
+when disabled); ``icon_file`` writes the SVG to a cache folder for style sheets, which
+can only take a file path.
 """
 
 import tempfile
@@ -50,15 +53,59 @@ SHAPES = {
     "keyboard": '<rect x="3" y="6" width="18" height="12" rx="2"/>'
     '<path d="M7 10h.5M11 10h.5M15 10h.5M7 14h10"/>',
     "layers": '<path d="m12 4 9 4.5-9 4.5-9-4.5z"/><path d="m3 13 9 4.5 9-4.5"/>',
+    "bolt": '<path d="M7 4h10l-1.5 3h-7z"/><path d="M10 7v13M14 7v13"/>'
+    '<path d="M10 10l4 1.5M10 13l4 1.5M10 16l4 1.5"/>',
     "recent": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
 }
 
 
+LUCIDE_DIR = Path(__file__).parent / "assets" / "lucide"
+#: FEA3D icon -> Lucide icon (same meaning). Supports, rollers and pressure stay ours:
+#: Lucide has no engineering symbols for them.
+LUCIDE = {
+    "open": "folder-open",
+    "settings": "sliders-horizontal",
+    "iso": "box",
+    "fit": "maximize",
+    "clear": "square-x",
+    "play": "play",
+    "chevron_down": "chevron-down",
+    "chevron_up": "chevron-up",
+    "check": "check",
+    "arrow": "arrow-down-to-line",
+    "undo": "rotate-ccw",
+    "search": "search",
+    "home": "house",
+    "info": "info",
+    "warning": "triangle-alert",
+    "close": "x",
+    "material": "cylinder",
+    "study": "flask-conical",
+    "mesh": "grid-3x3",
+    "keyboard": "keyboard",
+    "layers": "layers",
+    "recent": "clock",
+    "bolt": "bolt",
+}
+
+
+def lucide_body(name: str) -> str | None:
+    """The drawing inside the <svg> of the Lucide icon for ``name``, if it is there."""
+    path = LUCIDE_DIR / f"{LUCIDE.get(name, '')}.svg"
+    if name not in LUCIDE or not path.is_file():
+        return None
+    text = path.read_text(encoding="utf-8")
+    start = text.find(">", text.find("<svg")) + 1
+    end = text.rfind("</svg>")
+    return text[start:end].strip() if 0 < start < end else None
+
+
 def svg(name: str, colour: str, stroke: float = 2.0) -> str:
+    body = lucide_body(name) or SHAPES[name]
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
         f'stroke="{colour}" stroke-width="{stroke}" stroke-linecap="round" '
-        f'stroke-linejoin="round">{SHAPES[name]}</svg>'
+        f'stroke-linejoin="round">{body}</svg>'
     )
 
 

@@ -57,6 +57,7 @@ fea3d-rve = "fea3d.core.homogenization.tables:main"
 fea3d-gcode = "fea3d.core.slicer.gcode_reader:main"
 fea3d-profiles = "fea3d.core.slicer.profiles:main"
 fea3d-voxels = "fea3d.core.geometry.voxelize:main"
+fea3d-report = "fea3d.report:main"
 
 [project.gui-scripts]
 fea3d = "fea3d.ui.app:main"
@@ -97,6 +98,7 @@ select = [
 "tests/**" = ["SIM300", "RUF001"]
 # Greek letters (σ33, τ13) and × are meant in interface texts.
 "src/fea3d/ui/**" = ["RUF001"]
+"src/fea3d/report/**" = ["RUF001"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["fea3d"]

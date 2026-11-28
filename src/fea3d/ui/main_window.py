@@ -404,6 +404,48 @@ class View3D(QWidget):
         if render:
             self.plotter.render()
 
+    def draw_bolt(self, name: str, hole, force=None, label: str = "", render=True) -> None:
+        """A bolt: a rod along the hole's axis, longer than the hole, and the force it
+        carries as an arrow to its middle."""
+        if self.mesh is None:
+            return
+        options = {"pickable": False, "lighting": True, "reset_camera": False}
+        rod = pv.Cylinder(
+            center=hole.centre,
+            direction=hole.axis,
+            radius=0.8 * hole.radius,
+            height=hole.length + 3 * hole.radius,
+        )
+        self.plotter.add_mesh(rod, color="#8e44ad", opacity=0.85, name=name, **options)
+        size = 0.12 * float(np.linalg.norm(np.ptp(self.mesh.points, axis=0)))
+        if force is not None and np.any(force):
+            direction = force / np.linalg.norm(force)
+            arrow = pv.Arrow(
+                start=hole.centre - direction * size,
+                direction=direction,
+                scale=size,
+                tip_length=0.3,
+                tip_radius=0.09,
+                shaft_radius=0.03,
+            )
+            colour = SYMBOL_COLOURS["load"]
+            self.plotter.add_mesh(arrow, color=colour, name=f"{name}_arrow", **options)
+        if label:
+            self.plotter.add_point_labels(
+                hole.centre[None, :] + hole.axis * hole.length,
+                [label],
+                name=f"{name}_label",
+                font_size=12,
+                text_color="#8e44ad",
+                shape_opacity=0.0,
+                show_points=False,
+                always_visible=True,
+                pickable=False,
+                reset_camera=False,
+            )
+        if render:
+            self.plotter.render()
+
     def set_marks(self, marks: np.ndarray) -> None:
         """Per triangle: 0 part, 1 selected, 2 support, 3 load."""
         if self.mesh is not None:
@@ -600,6 +642,9 @@ class MainWindow(QMainWindow):
         self.showing_results = False
         self.load_panel.finished.connect(self.open_results)
         self.load_panel.compared.connect(self.open_comparison)
+        self.load_panel.recommend_button.clicked.connect(self.ask_recommendation)
+        self.load_panel.recommended.connect(self.open_recommendation)
+        self.recommendation_dialog = None
         self.comparison_dialog = None
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
@@ -649,6 +694,12 @@ class MainWindow(QMainWindow):
         self.open_action = self._action(self._ask_open, menu=self.file_menu)
         self.open_action.setShortcut(QKeySequence.StandardKey.Open)
         self.recent_menu = self.file_menu.addMenu("")
+        self.file_menu.addSeparator()
+        # Exports of the results shown (pedido 29).
+        self.report_action = self._action(self.export_report, menu=self.file_menu)
+        self.report_action.setShortcut(QKeySequence("Ctrl+Shift+E"))
+        self.maps_action = self._action(self.export_maps, menu=self.file_menu)
+        self.vtk_action = self._action(self.export_fields, menu=self.file_menu)
         self.file_menu.addSeparator()
         self.quit_action = self._action(self.close, menu=self.file_menu)
         self.quit_action.setShortcut(QKeySequence.StandardKey.Quit)
@@ -773,9 +824,14 @@ class MainWindow(QMainWindow):
         self.sliding_action = QAction(self)
         self.force_action = QAction(self)
         self.pressure_action = QAction(self)
+        self.bolt_action = QAction(self)
         for button, actions, glyph in (
             (self.supports_button, (self.fixed_action, self.sliding_action), "anchor"),
-            (self.loads_button, (self.force_action, self.pressure_action), "arrow"),
+            (
+                self.loads_button,
+                (self.force_action, self.pressure_action, self.bolt_action),
+                "arrow",
+            ),
         ):
             menu = QMenu(button)
             menu.addActions(list(actions))
@@ -789,6 +845,7 @@ class MainWindow(QMainWindow):
             (self.sliding_action, "sliding"),
             (self.force_action, "force"),
             (self.pressure_action, "pressure"),
+            (self.bolt_action, "bolt"),
         ):
             action.triggered.connect(lambda _=False, k=kind: self.new_condition(k))
             action.setIcon(icon(KIND_ICONS[kind], KIND_COLOURS[kind]))
@@ -813,6 +870,10 @@ class MainWindow(QMainWindow):
         preparing = not self.showing_home and not self.showing_results
         for button in (self.supports_button, self.loads_button):
             button.setEnabled(preparing and self.surface is not None)
+        if hasattr(self, "report_action"):
+            has_results = self.results_panel.folder is not None
+            for action in (self.report_action, self.maps_action, self.vtk_action):
+                action.setEnabled(has_results)
         if hasattr(self, "delete_action"):
             self.delete_action.setEnabled(preparing)
             self.clear_selection_action.setEnabled(preparing)
@@ -840,11 +901,15 @@ class MainWindow(QMainWindow):
         self.sliding_action.setText(self.tr("Sliding"))
         self.force_action.setText(self.tr("Force"))
         self.pressure_action.setText(self.tr("Pressure"))
+        self.bolt_action.setText(self.tr("Bolt"))
         self.log_dock.setWindowTitle(self.tr("Log"))
         self.results_dock.setWindowTitle(self.tr("Results"))
         self.file_menu.setTitle(self.tr("&File"))
         self.open_action.setText(self.tr("Open 3MF…"))
         self.recent_menu.setTitle(self.tr("Recent projects"))
+        self.report_action.setText(self.tr("Export PDF report…"))
+        self.maps_action.setText(self.tr("Export maps as PNG…"))
+        self.vtk_action.setText(self.tr("Export fields for ParaView…"))
         self.quit_action.setText(self.tr("Quit"))
         self.edit_menu.setTitle(self.tr("&Edit"))
         self.delete_action.setText(self.tr("Delete support or load"))
@@ -1029,6 +1094,93 @@ class MainWindow(QMainWindow):
         self.comparison_dialog.show()
         self.message(self.tr("Orientations compared in {0}").format(folder))
 
+    # ----- exports of the results (pedido 29) -----
+
+    def _results_folder(self) -> Path | None:
+        folder = self.results_panel.folder
+        if folder is None:
+            QMessageBox.information(self, self.tr("No results"), self.tr("Calculate first."))
+        return folder
+
+    def export_report(self, path: str | None = None) -> Path | None:
+        """The PDF report of the results shown (maps, inputs, critical points, notes)."""
+        from fea3d.report import write_report
+
+        folder = self._results_folder()
+        if folder is None:
+            return None
+        if not path:
+            path, _ = QFileDialog.getSaveFileName(
+                self, self.tr("Export PDF report"), str(folder / "report.pdf"), "PDF (*.pdf)"
+            )
+        if not path:
+            return None
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            out = write_report(folder, path, language=self.preferences.language_code())
+        except Exception as error:  # a report must never take the app down
+            QMessageBox.warning(self, self.tr("Cannot export"), str(error))
+            return None
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.message(self.tr("Report saved: {0}").format(out))
+        return out
+
+    def export_maps(self, directory: str | None = None) -> list[Path]:
+        from fea3d.report import render_maps
+
+        folder = self._results_folder()
+        if folder is None:
+            return []
+        if not directory:
+            directory = QFileDialog.getExistingDirectory(
+                self, self.tr("Export maps as PNG"), str(folder)
+            )
+        if not directory:
+            return []
+        maps = render_maps(folder, directory, language=self.preferences.language_code())
+        self.message(self.tr("{0} maps saved in {1}").format(len(maps), directory))
+        return list(maps.values())
+
+    def export_fields(self, path: str | None = None) -> Path | None:
+        from fea3d.report import export_vtk
+
+        folder = self._results_folder()
+        if folder is None:
+            return None
+        if not path:
+            path, _ = QFileDialog.getSaveFileName(
+                self,
+                self.tr("Export fields for ParaView"),
+                str(folder / "fields.vtk"),
+                self.tr("VTK (*.vtk *.vtu)"),
+            )
+        if not path:
+            return None
+        out = export_vtk(folder, path)
+        self.message(self.tr("Fields saved: {0}").format(out))
+        return out
+
+    def ask_recommendation(self) -> bool:
+        """The goal of the recommendation (pedido 27), then run it."""
+        from fea3d.ui.recommend_dialog import GoalDialog
+
+        dialog = GoalDialog(self.preferences, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return False
+        return self.load_panel.recommend(dialog.goal(), dialog.samples.value())
+
+    def open_recommendation(self, folder: str) -> None:
+        from fea3d.ui.recommend_dialog import RecommendationDialog
+
+        panel = self.load_panel
+        self.recommendation_dialog = RecommendationDialog(
+            folder, panel.project, panel.object_id, self.preferences, self
+        )
+        self.recommendation_dialog.results_requested.connect(self.open_results)
+        self.recommendation_dialog.show()
+        self.message(self.tr("Settings recommended in {0}").format(folder))
+
     def show_results(self) -> None:
         """The Results tab: the maps of the last analysis, with their panel."""
         if self.results_panel.grid is None:
@@ -1106,17 +1258,38 @@ class MainWindow(QMainWindow):
             2,
             (
                 self.tr("Supports and loads"),
-                [self.fixed_action, self.sliding_action, self.force_action, self.pressure_action],
+                [
+                    self.fixed_action,
+                    self.sliding_action,
+                    self.force_action,
+                    self.pressure_action,
+                    self.bolt_action,
+                ],
             ),
         )
         ShortcutsDialog(groups, self).exec()
+
+    def condition_actions(self) -> list[QAction]:
+        return [
+            self.fixed_action,
+            self.sliding_action,
+            self.force_action,
+            self.pressure_action,
+            self.bolt_action,
+        ]
 
     def commands(self) -> list[Command]:
         """What the speed dial offers: the menu commands, then the parameters."""
         found: list[Command] = []
         menus = (self.file_menu, self.edit_menu, self.view_menu, self.help_menu)
         actions = [a for m in menus for a in m.actions() if not a.isSeparator() and not a.menu()]
-        actions += [self.fixed_action, self.sliding_action, self.force_action, self.pressure_action]
+        actions += [
+            self.fixed_action,
+            self.sliding_action,
+            self.force_action,
+            self.pressure_action,
+            self.bolt_action,
+        ]
         for action in actions:
             if action.isEnabled() and action is not self.speed_dial_action and action.text():
                 found.append(Command(plain(action.text()), action.trigger, shortcut_text(action)))
@@ -1162,7 +1335,10 @@ class MainWindow(QMainWindow):
         for code, text in self.load_panel.issues():
             key = f"issue:{code}"
             keys.add(key)
-            if code.startswith("zero:"):
+            if code.startswith("case:"):
+                k = int(code.split(":")[1])
+                action = (self.tr("Show"), lambda k=k: self.load_panel.set_case(k))
+            elif code.startswith("zero:"):
                 item = self.load_panel.item_by_uid(int(code.split(":")[1]))
                 action = (self.tr("Edit"), lambda i=item: self.edit_condition(i))
             else:
@@ -1264,7 +1440,11 @@ class MainWindow(QMainWindow):
     def _draw_preview(self) -> None:
         self.view.clear_symbols("preview_")
         dialog = self.condition_dialog
-        if dialog.active and self.surface is not None:
+        if dialog.active and self.surface is not None and dialog.kind == "bolt":
+            hole = self.load_panel.hole_of(self.load_panel.selection)
+            if hole is not None:
+                self.view.draw_bolt("preview_symbol", hole, dialog.preview_vector())
+        elif dialog.active and self.surface is not None:
             self.view.draw_symbol(
                 "preview_symbol", dialog.kind, self.load_panel.selection, dialog.preview_vector()
             )
@@ -1283,6 +1463,13 @@ class MainWindow(QMainWindow):
                 vector = np.array(item.value, dtype=float)
             elif item.kind == "pressure":
                 vector = -float(item.value) * panel.faces_normal(item.triangles)
+            elif item.kind == "bolt":
+                hole = panel.hole_of(item.triangles)
+                if hole is not None:
+                    force = None if item.holds else np.array(item.value, dtype=float)
+                    label = panel.describe(item)
+                    self.view.draw_bolt(f"symbol_{item.uid}", hole, force, label, render=False)
+                continue
             label = panel.describe(item) if not item.is_support else ""
             self.view.draw_symbol(
                 f"symbol_{item.uid}", item.kind, item.triangles, vector, label, render=False

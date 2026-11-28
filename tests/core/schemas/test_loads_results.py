@@ -50,7 +50,7 @@ def test_invalid_loads(load):
 
 
 def test_names_in_a_load_case_are_unique():
-    with pytest.raises(ValidationError, match="duplicate load or support names: Base"):
+    with pytest.raises(ValidationError, match="duplicate load, support or bolt names: Base"):
         LoadCase(
             name="Case",
             supports=(FixedSupport(name="Base", faces=(0,)),),

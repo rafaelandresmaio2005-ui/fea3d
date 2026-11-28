@@ -49,7 +49,6 @@ class NoticeCard(QFrame):
         self.label.setWordWrap(True)
         self.label.setTextFormat(Qt.TextFormat.RichText)
         self.label.linkActivated.connect(self._act)
-        self.label.setMinimumWidth(220)
         layout.addWidget(self.label, 1)
         self.close_button = QToolButton()
         self.close_button.setAutoRaise(True)
@@ -151,6 +150,9 @@ class NotificationArea(QWidget):
         parent = self.parentWidget()
         width = min(360, max(240, parent.width() // 3))
         self.setFixedWidth(width)
+        for card in self.cards.values():  # wrap the text clear of the mark and the close
+            card.label.setFixedWidth(width - 70)
+            card.label.setMinimumWidth(0)
         self.adjustSize()
         self.move(
             parent.width() - width - self.margin,
