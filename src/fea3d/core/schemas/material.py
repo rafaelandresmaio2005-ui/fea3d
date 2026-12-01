@@ -90,6 +90,59 @@ class Hyperelasticity(Schema):
         return self
 
 
+class Measured(Schema):
+    """A constant measured on specimens (pedido 36): mean, spread and the 5 % fractile."""
+
+    mean: float
+    std: float = Field(ge=0)
+    count: int = Field(ge=1)
+    characteristic: float | None = None
+
+    @property
+    def cov(self) -> float:
+        return self.std / self.mean if self.mean else 0.0
+
+
+class ReductionFactors(Schema):
+    """Factors (<= 1) applied to the strengths for what the tests did not cover (pedido 36):
+    long-term load (creep), ageing (UV, heat), and the model's own uncertainty."""
+
+    long_term: Annotated[float, Gt(0), Le(1)] = 1.0
+    ageing: Annotated[float, Gt(0), Le(1)] = 1.0
+    model: Annotated[float, Gt(0), Le(1)] = 1.0
+
+    @property
+    def total(self) -> float:
+        return self.long_term * self.ageing * self.model
+
+
+class Calibration(Schema):
+    """Where the material's values come from (pedido 36): the measured constants by name
+    (E1, E2, E3, Xt, Yt, Zt...) and the date and source of the tests."""
+
+    measured: dict[str, Measured] = Field(default_factory=dict)
+    reductions: ReductionFactors = ReductionFactors()
+    source: str = ""
+    date: str = ""
+
+
+class ConditionPoint(Schema):
+    """Stiffness and strength at one service condition, relative to 23 °C and dry."""
+
+    at: float  # °C, or % relative humidity
+    stiffness: Annotated[float, Gt(0)]
+    strength: Annotated[float, Gt(0)]
+
+
+class ServiceConditions(Schema):
+    """How the material changes with temperature and humidity (pedido 37): piecewise
+    linear between the points (clamped at the ends). Without points: no change."""
+
+    temperature: tuple[ConditionPoint, ...] = ()
+    humidity: tuple[ConditionPoint, ...] = ()
+    provisional: bool = True  # literature values, not measured on this filament
+
+
 class Material(Schema):
     id: Identifier
     name: Name
@@ -103,6 +156,8 @@ class Material(Schema):
     )
     plasticity: Plasticity | None = None
     hyperelasticity: Hyperelasticity | None = None
+    calibration: Calibration | None = None
+    service: ServiceConditions = ServiceConditions()
 
     @model_validator(mode="after")
     def _check_model_type(self) -> Self:

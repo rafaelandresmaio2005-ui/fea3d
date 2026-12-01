@@ -9,4 +9,4 @@ Package layout:
 - ``fea3d.ui``: PySide6 desktop application.
 """
 
-__version__ = "0.1.0.dev0"
+__version__ = "1.0.0"

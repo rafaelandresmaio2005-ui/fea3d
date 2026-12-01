@@ -1,0 +1,4 @@
+# Chave da API e resultados das execuções (capturas, sandboxes): nunca no Git
+.env
+runs/
+__pycache__/

@@ -47,6 +47,8 @@ class Specimen:
 
 @dataclass(frozen=True)
 class TestResult:
+    __test__ = False  # not a pytest test class
+
     name: str
     modulus: float  # MPa
     strength: float  # MPa

@@ -204,7 +204,7 @@ def test_centroids_slightly_outside_take_the_nearest_layer():
     assert layers.tolist() == [19, 0]
 
 
-def test_element_regions_sample_five_points():
+def test_element_regions_sample_a_lattice():
     nodes = np.array(
         [
             [10, 10, 2],
@@ -224,12 +224,16 @@ def test_element_regions_sample_five_points():
     )
     tets = np.arange(12).reshape(3, 4)
     regions, fractions = element_regions(nodes, tets, SEGMENTATION)
-    assert regions.tolist() == [Region.INFILL, Region.WALL, Region.SOLID]
+    # The third element is half shell, half infill on the lattice: the tie goes to the
+    # centroid (z 0.625, in the infill).
+    assert regions.tolist() == [Region.INFILL, Region.WALL, Region.INFILL]
     assert fractions[0].tolist() == [0, 0, 1]
     assert fractions[1].tolist() == [1, 0, 0]
-    # Three Gauss points (z 0.48) in the bottom 0.6 mm; the centroid (z 0.625) and the
-    # Gauss point near the top corner (z 1.06) in the infill.
-    assert fractions[2].tolist() == pytest.approx([0, 0.6, 0.4])
+    # The fractions count 20 lattice points: the volume below z = 0.6 (the bottom shell)
+    # is 1 - (1.0 / 1.3)^3 = 54.5 % of this element.
+    assert fractions[2][0] == 0
+    assert fractions[2][1] == pytest.approx(0.545, abs=0.05)
+    assert fractions[2].sum() == pytest.approx(1)
 
 
 def test_points_outside_the_outline_count_as_wall():

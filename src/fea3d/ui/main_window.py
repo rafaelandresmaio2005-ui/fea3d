@@ -16,7 +16,7 @@ import numpy as np
 import PySide6QtAds as QtAds
 import pyvista as pv
 from PySide6.QtCore import QByteArray, QEvent, QObject, QSettings, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtGui import QAction, QGuiApplication, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QApplication,
@@ -28,12 +28,14 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QFrame,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMainWindow,
     QMenu,
     QMessageBox,
     QPlainTextEdit,
+    QProgressBar,
     QScrollArea,
     QStackedWidget,
     QTabWidget,
@@ -65,7 +67,7 @@ from fea3d.ui.preferences import (
     load_preferences,
     save_preferences,
 )
-from fea3d.ui.results_panel import ResultsPanel, clear_scalar_bars
+from fea3d.ui.results_panel import ResultsPanel, clear_critical, clear_scalar_bars
 from fea3d.ui.shortcuts import Command, ShortcutsDialog, SpeedDial, plain, shortcut_text
 from fea3d.ui.theme import (
     PLATE,
@@ -83,6 +85,13 @@ LAYOUT_KEY = "layout/v2"
 MARK_COLOURS = ["#cfd3d4", "#ff6f00", "#2f80ed", "#d01b1b"]
 CLICK_TOLERANCE_PX = 4
 FACE_ANGLE_DEG = 20.0
+#: Alt+click: only the triangles facing within this of the one clicked (a flat wall
+#: without the rounded corners that a 20-degree face would run into).
+FLAT_ANGLE_DEG = 5.0
+#: Side panels never get narrower than this (QtAds lets a dock shrink to 60 px, and a
+#: saved layout could keep it there).
+SIDEBAR_MIN_WIDTH = 300
+RESULTS_MIN_WIDTH = 280
 #: How much more than VTK's own fit the part fills the view.
 FIT_ZOOM = 1.45
 #: Lighting of the part: soft, a little sheen, and a thin outline so its shape reads.
@@ -155,7 +164,9 @@ class View3D(QWidget):
         bar.addWidget(self.hint)
         layout.addWidget(self.bar)
         self.plotter = QtInteractor(self)
-        # The axes are drawn once, at the plate's corner (as in the slicers).
+        # The orientation axes in the bottom left corner, in the plate axes' colours.
+        x, y, z = AXIS_COLOURS
+        self.plotter.add_axes(x_color=x, y_color=y, z_color=z, line_width=3)
         layout.addWidget(self.plotter.interactor)
         self.navigator = None
         self.notifications = NotificationArea(self)
@@ -168,6 +179,8 @@ class View3D(QWidget):
         self.picker.SetTolerance(0.0005)
         self.picker.PickFromListOff()
         self._press: tuple[int, int] | None = None
+        #: Alt (Option on a Mac) was held on the last click on the part.
+        self.last_alt = False
         self.plotter.iren.add_observer("LeftButtonPressEvent", self._on_press)
         self.plotter.iren.add_observer("LeftButtonReleaseEvent", self._on_release)
         self.retranslate()
@@ -190,7 +203,12 @@ class View3D(QWidget):
         }
         for name, tip in tips.items():
             self.buttons[name].setToolTip(tip)
-        self.hint.setText(self.tr("Drag to turn · scroll to zoom · Shift+click adds faces"))
+        self.hint.setText(
+            self.tr(
+                "Drag to turn · scroll to zoom · Shift+click adds faces · "
+                "Alt+click picks only the flat part"
+            )
+        )
 
     def changeEvent(self, event) -> None:
         if event.type() == QEvent.Type.LanguageChange:
@@ -303,6 +321,9 @@ class View3D(QWidget):
             name="plate",
             pickable=False,
             lighting=False,
+            # Seen from below the plate is not drawn: it must not hide the part's
+            # bottom, often the face that is held.
+            culling="back",
         )
         half = size / 2
         ticks = np.arange(-half, half + step / 2, step)
@@ -478,6 +499,9 @@ class View3D(QWidget):
         if abs(x - start[0]) > CLICK_TOLERANCE_PX or abs(y - start[1]) > CLICK_TOLERANCE_PX:
             return  # a drag rotates the view
         shift = bool(self.plotter.iren.interactor.GetShiftKey())
+        # VTK is not told about Alt by the Qt widget: ask Qt.
+        modifiers = QGuiApplication.keyboardModifiers()
+        self.last_alt = bool(modifiers & Qt.KeyboardModifier.AltModifier)
         if self.picker.Pick(x, y, 0, self.plotter.renderer) and self.picker.GetCellId() >= 0:
             self.picked_dataset = pv.wrap(self.picker.GetDataSet())
             self.triangle_clicked.emit(int(self.picker.GetCellId()), shift)
@@ -648,6 +672,7 @@ class MainWindow(QMainWindow):
         self.condition_dialog.preview_changed.connect(self._draw_preview)
         self.condition_dialog.closed.connect(self._condition_closed)
         self.properties_dock = self._dock("properties", self.load_panel)
+        self._keep_width(self.properties_dock, SIDEBAR_MIN_WIDTH)
         self.surface: SurfaceMesh | None = None
         self.face_seeds: list[int] = []
         self.face_regions: list[np.ndarray] = []
@@ -660,6 +685,7 @@ class MainWindow(QMainWindow):
         self.results_panel.back_to_model.connect(self.show_model)
         self._link_results_overlays()
         self.results_dock = self._dock("results", self.results_panel)
+        self._keep_width(self.results_dock, RESULTS_MIN_WIDTH)
         self.docks.addDockWidget(
             QtAds.DockWidgetArea.RightDockWidgetArea, self.results_dock, central
         )
@@ -694,6 +720,7 @@ class MainWindow(QMainWindow):
         self._tutorial_offered = False
         self.retranslate()
         self.show_home()
+        QTimer.singleShot(3000, self.check_updates)
 
     def _dock(self, name: str, widget: QWidget) -> QtAds.CDockWidget:
         dock = QtAds.CDockWidget(self.docks, name)
@@ -708,6 +735,13 @@ class MainWindow(QMainWindow):
         dock.setFeature(features.DockWidgetFloatable, False)
         dock.setFeature(features.DockWidgetMovable, False)
         return dock
+
+    @staticmethod
+    def _keep_width(dock: QtAds.CDockWidget, width: int) -> None:
+        """The dock never narrower than ``width``, even from a saved layout."""
+        modes = QtAds.CDockWidget.eMinimumSizeHintMode
+        dock.setMinimumSizeHintMode(modes.MinimumSizeHintFromDockWidgetMinimumSize)
+        dock.setMinimumWidth(width)
 
     def _action(self, slot, keys=(), checkable: bool = False, menu: QMenu | None = None):
         action = QAction(self)
@@ -784,6 +818,12 @@ class MainWindow(QMainWindow):
             self.show_shortcuts, ("?", "Shift+?"), menu=self.help_menu
         )
         self.tutorial_action = self._action(lambda: self.tutorial.start(), menu=self.help_menu)
+        self.help_menu.addSeparator()
+        self.feedback_action = self._action(self.send_feedback, menu=self.help_menu)
+        self.updates_action = self._action(
+            lambda: self.check_updates(quiet=False), menu=self.help_menu
+        )
+        self.license_action = self._action(self.show_license, menu=self.help_menu)
         self.about_action = self._action(self._about, menu=self.help_menu)
         self.about_action.setMenuRole(QAction.MenuRole.AboutRole)
         self._fill_recent_menu()
@@ -882,6 +922,22 @@ class MainWindow(QMainWindow):
             action.triggered.connect(lambda _=False, k=kind: self.new_condition(k))
             action.setIcon(icon(KIND_ICONS[kind], KIND_COLOURS[kind]))
         bar.addWidget(spacer)
+        # While a calculation runs, its stage and progress show here, by Calculate.
+        self.top_status = QLabel()
+        self.top_status.setObjectName("topStatus")
+        self.top_progress = QProgressBar()
+        self.top_progress.setObjectName("topProgress")
+        self.top_progress.setRange(0, 100)
+        self.top_progress.setTextVisible(False)
+        self.top_progress.setFixedWidth(140)
+        self.job_actions = (
+            bar.addWidget(self.top_status),
+            bar.addWidget(self.top_progress),
+            bar.addWidget(self._gap(10)),
+        )
+        for action in self.job_actions:
+            action.setVisible(False)
+        self.load_panel.job_state.connect(self._show_job_state)
         run = self.load_panel.run_button
         run.setObjectName("primary")
         run.setIcon(icon("play", "#ffffff", "#9aa0a2", size=14))
@@ -893,6 +949,14 @@ class MainWindow(QMainWindow):
         gap = QWidget()
         gap.setFixedWidth(width)
         return gap
+
+    def _show_job_state(self, running: bool, percent: int, text: str) -> None:
+        """The stage and progress of a running calculation, in the top bar."""
+        for action in self.job_actions:
+            action.setVisible(running)
+        if running:
+            self.top_status.setText(text)
+            self.top_progress.setValue(percent)
 
     def _sync_tabs(self) -> None:
         self.results_tab.setEnabled(self.results_panel.grid is not None)
@@ -971,6 +1035,9 @@ class MainWindow(QMainWindow):
         self.shortcuts_action.setText(self.tr("Keyboard shortcuts"))
         self.about_action.setText(self.tr("About FEA3D"))
         self.tutorial_action.setText(self.tr("Tutorial"))
+        self.feedback_action.setText(self.tr("Send feedback…"))
+        self.updates_action.setText(self.tr("Check for updates"))
+        self.license_action.setText(self.tr("Licence…"))
         self._fill_recent_menu()
         self._update_notices()
         if self.model is None:
@@ -1136,10 +1203,16 @@ class MainWindow(QMainWindow):
 
     def export_report(self, path: str | None = None) -> Path | None:
         """The PDF report of the results shown (maps, inputs, critical points, notes)."""
+        from fea3d import licensing
         from fea3d.report import write_report
 
         folder = self._results_folder()
         if folder is None:
+            return None
+        if not licensing.allowed("report"):
+            QMessageBox.information(
+                self, self.tr("Licence"), self.tr("Your licence does not include reports.")
+            )
             return None
         if not path:
             path, _ = QFileDialog.getSaveFileName(
@@ -1193,6 +1266,97 @@ class MainWindow(QMainWindow):
         self.message(self.tr("Fields saved: {0}").format(out))
         return out
 
+    # ----- licence, updates and feedback (pedidos 40-42) -----
+
+    def show_license(self) -> None:
+        from fea3d import licensing
+
+        try:
+            licence = licensing.current()
+            text = self.tr("Plan: {0}").format(licence.name or licence.plan)
+            if licence.expiry is not None:
+                text += "\n" + self.tr("Valid until {0}").format(licence.expiry.date())
+        except licensing.LicenseError as error:
+            text = str(error)
+        if licensing.PUBLIC_KEY:
+            key, ok = QInputDialog.getText(
+                self, self.tr("Licence"), text + "\n\n" + self.tr("Licence key:")
+            )
+            if ok and key.strip():
+                try:
+                    licensing.install(key)
+                    self.message(self.tr("Licence installed."))
+                except licensing.LicenseError as error:
+                    QMessageBox.warning(self, self.tr("Licence"), str(error))
+        else:
+            QMessageBox.information(
+                self,
+                self.tr("Licence"),
+                self.tr("This is the beta: every feature is on, no licence needed."),
+            )
+
+    def check_updates(self, quiet: bool = True) -> None:
+        """Ask the update feed in the background; a notice when there is a newer FEA3D."""
+        import threading
+
+        from fea3d.updates import check
+
+        def work():
+            release = check()
+            QTimer.singleShot(0, self, lambda: self._update_found(release, quiet))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _update_found(self, release, quiet: bool) -> None:
+        if release is None:
+            if not quiet:
+                self.message(self.tr("FEA3D is up to date."))
+            return
+        self.view.notifications.notify(
+            "update",
+            self.tr("FEA3D {0} is out.").format(release.version),
+            "info",
+            self.tr("Update"),
+            lambda: self.install_update(release),
+        )
+
+    def install_update(self, release) -> None:
+        """Download the new installer and open it: on the Mac, drag the new FEA3D over
+        the old one in Applications; on Windows the installer replaces it."""
+        import threading
+        import webbrowser
+
+        from fea3d.updates import download, open_installer
+
+        self.message(self.tr("Downloading FEA3D {0}…").format(release.version))
+
+        def work():
+            try:
+                path = download(release, Path.home() / "Downloads")
+            except OSError:
+                QTimer.singleShot(0, self, lambda: webbrowser.open(release.url))
+                return
+            QTimer.singleShot(0, self, lambda: open_installer(path))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def send_feedback(self) -> Path | None:
+        from fea3d.feedback import write_feedback
+
+        prompt = self.tr("What happened, or what would you change?")
+        detail = self.tr("A zip goes to your Desktop: this text, the log, the results summary.")
+        text, ok = QInputDialog.getMultiLineText(
+            self, self.tr("Send feedback"), prompt + "\n" + detail
+        )
+        if not ok or not text.strip():
+            return None
+        folder = Path.home() / "Desktop"
+        path = write_feedback(folder, text, self.log.toPlainText(), self.results_panel.folder)
+        QMessageBox.information(
+            self, self.tr("Send feedback"), self.tr("Saved {0}. Send it to us.").format(path.name)
+        )
+        return path
+
     def ask_recommendation(self) -> bool:
         """The goal of the recommendation (pedido 27), then run it."""
         from fea3d.ui.recommend_dialog import GoalDialog
@@ -1241,7 +1405,7 @@ class MainWindow(QMainWindow):
             return
         self.results_dock.toggleView(False)
         self.view.plotter.remove_actor("results")
-        self.view.plotter.remove_actor("critical")
+        clear_critical(self.view.plotter)
         clear_scalar_bars(self.view.plotter)
         obj = self.current_object()
         if obj is not None:
@@ -1539,9 +1703,13 @@ class MainWindow(QMainWindow):
         self._draw_preview()
         self.view.plotter.render()
 
-    def pick_triangle(self, triangle: int, add: bool = False) -> None:
-        """Select the face around ``triangle``; with ``add``, add or remove it. While the
-        results are shown, a click probes the element instead."""
+    def pick_triangle(self, triangle: int, add: bool = False, flat: bool | None = None) -> None:
+        """Select the face around ``triangle``; with ``add``, add or remove it. With
+        ``flat`` (Alt+click in the view) only the part facing the same way as ``triangle``:
+        a flat wall without the rounded corners around it. While the results are shown, a
+        click probes the element instead."""
+        if flat is None:  # a click in the view: was Alt held?
+            flat, self.view.last_alt = self.view.last_alt, False
         if self.showing_results:
             self.results_panel.probe_picked(self.view.picked_dataset, triangle)
             return
@@ -1556,7 +1724,11 @@ class MainWindow(QMainWindow):
         else:
             self.face_seeds, self.face_regions = [], []
         self.face_seeds.append(triangle)
-        self.face_regions.append(self.surface.grow_face(triangle, FACE_ANGLE_DEG))
+        if flat:
+            region = self.surface.grow_flat(triangle, FLAT_ANGLE_DEG)
+        else:
+            region = self.surface.grow_face(triangle, FACE_ANGLE_DEG)
+        self.face_regions.append(region)
         self._selection_changed()
 
     def clear_selection(self) -> None:

@@ -8,7 +8,8 @@ dynamic = ["version"]
 description = "Finite element analysis of FDM 3D-printed parts using the real slicer data from Orca Slicer and Bambu Studio."
 readme = "README.md"
 requires-python = ">=3.13"
-license = "LicenseRef-Proprietary"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
 authors = [{ name = "Rafael Andrés Maio" }]
 classifiers = [
     "Private :: Do Not Upload",
@@ -62,6 +63,7 @@ fea3d-voxels = "fea3d.core.geometry.voxelize:main"
 fea3d-report = "fea3d.report:main"
 fea3d-tests = "fea3d.lab.analysis:main"
 fea3d-thermal = "fea3d.core.thermal.healing:main"
+fea3d-validate = "fea3d.lab.validation:main"
 
 [project.gui-scripts]
 fea3d = "fea3d.ui.app:main"

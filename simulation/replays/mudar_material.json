@@ -1,0 +1,7 @@
+[
+  {"acao": "clicar", "nome": "Voltar ao caso de carga", "papel": "Button"},
+  {"acao": "clicar", "nome": "PLA", "papel": "ComboBox"},
+  {"acao": "clicar", "nome": "PETG", "papel": "ListItem"},
+  {"acao": "clicar", "nome": "Calcular", "papel": "Button"},
+  {"acao": "esperar", "ate": "calculo_novo", "max_s": 600}
+]

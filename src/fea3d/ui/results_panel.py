@@ -49,6 +49,13 @@ FIELDS = {
 SAFETY_SCALE_MAX = 5.0
 
 
+def clear_critical(plotter) -> None:
+    """Remove the marker of a critical point and its number (pyvista names the number
+    ``critical_label-labels``)."""
+    for name in [n for n in plotter.actors if n == "critical" or n.startswith("critical_label")]:
+        plotter.remove_actor(name)
+
+
 def clear_scalar_bars(plotter) -> None:
     """Remove every colour bar (pyvista fails when asked to remove one that is not there)."""
     for title in list(plotter.scalar_bars.keys()):
@@ -342,7 +349,7 @@ class ResultsPanel(QWidget):
         self.shown = data
         self.plotter.remove_actor("results")
         self.plotter.remove_actor("part")
-        self.plotter.remove_actor("critical")
+        clear_critical(self.plotter)
         clear_scalar_bars(self.plotter)
         if data is None or data.n_cells == 0:
             self.plotter.render()
@@ -405,6 +412,22 @@ class ResultsPanel(QWidget):
         size = 0.02 * (self.grid.length if self.grid is not None else 10)
         self.plotter.add_mesh(
             pv.Sphere(radius=size, center=position), color="magenta", name="critical"
+        )
+        # The point is often inside the part (an element's centre): its number shows
+        # through, so the click always finds it.
+        self.plotter.add_point_labels(
+            position[None, :],
+            [str(row + 1)],
+            name="critical_label",
+            font_size=16,
+            text_color="white",
+            shape="rounded_rect",
+            shape_color="magenta",
+            shape_opacity=0.9,
+            show_points=False,
+            always_visible=True,
+            pickable=False,
+            reset_camera=False,
         )
         if self.grid is not None:
             cell = int(self.grid.find_closest_cell(position))

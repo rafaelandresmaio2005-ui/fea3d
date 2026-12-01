@@ -72,6 +72,36 @@ def test_element_stiffness_by_region():
     assert skfem_mesh(tetmesh).nelements == n
 
 
+def test_mixed_elements_average_their_regions():
+    """An element that holds wall and infill gets each, in its own axes, by its share."""
+    _, mesh = box_parts()
+    n = mesh.nelements
+    tetmesh = tetmesh_of(mesh, np.full(n, Region.INFILL))
+    fractions = np.tile([0.25, 0.25, 0.5], (n, 1))
+    own = np.stack(
+        [
+            np.broadcast_to(rotation_about_z(0), (n, 3, 3)),  # walls along x
+            np.broadcast_to(rotation_about_z(45), (n, 3, 3)),  # solid layer at 45
+            np.broadcast_to(rotation_about_z(45), (n, 3, 3)),  # infill direction
+        ],
+        axis=1,
+    )
+    tall = np.arange(n) % 2 == 0
+    mixed = TetMesh(
+        tetmesh.nodes, tetmesh.tets, tetmesh.regions, tetmesh.layers, tetmesh.axes,
+        fractions, np.zeros(n, bool), own.copy(), tall,
+    )  # fmt: skip
+    C = element_stiffness(mixed, BEAD, INFILL)
+    R0, R45 = rotation_about_z(0), rotation_about_z(45)
+    for k, solid in ((0, in_plane_average(BEAD, (0, 90))), (1, BEAD)):
+        expected = (
+            0.25 * rotate_stiffness(BEAD, R0)
+            + 0.25 * rotate_stiffness(solid, R45)
+            + 0.5 * rotate_stiffness(INFILL, R45)
+        )
+        np.testing.assert_allclose(C[k], expected)
+
+
 def test_picked_faces_become_mesh_facets():
     surface, mesh = box_parts()
     left = facets_for_faces(mesh, surface, triangles_facing(surface, [-1, 0, 0]))

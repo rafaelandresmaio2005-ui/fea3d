@@ -8,11 +8,11 @@ cantilever:
   p2_solver: 12.512470119279433
   rel: 1.0e-06
 n1_box:
-  mass_g: 0.8470160474925233
-  max_displacement_mm: 0.1391437363627105
+  mass_g: 0.8419876301005842
+  max_displacement_mm: 0.13593997564546578
   rel: 0.05
 n1_box_safety:
-  nominal: 5.5820934148211885
+  nominal: 6.7500314980708485
   rel: 0.3
 n2_bar:
   bending (Z) n1: 1.3348915450499719

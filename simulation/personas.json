@@ -1,0 +1,172 @@
+[
+  {
+    "id": "joana_maker",
+    "nome": "Joana",
+    "idade": 34,
+    "perfil": "Designer de produto que imprime peças funcionais em casa (suportes, ganchos) numa Bambu P1S. Nunca fez análise de elementos finitos.",
+    "literacia_digital": "media",
+    "conhecimento_fea": "nenhum",
+    "paciencia": "media",
+    "dispositivo": {"descricao": "MacBook Air 13\", trackpad", "janela": [1280, 800], "escala": 1.0},
+    "objetivo": "Saber se o suporte que desenhou parte antes de gastar filamento.",
+    "comportamentos": [
+      "lê na diagonal: só os títulos e as primeiras palavras dos textos",
+      "procura primeiro botões grandes ou com ícones conhecidos",
+      "quando não percebe um termo técnico, ignora-o em vez de o pesquisar"
+    ],
+    "limite_passos": 25,
+    "espera_max_s": 120
+  },
+  {
+    "id": "manuel_reformado",
+    "nome": "Manuel",
+    "idade": 67,
+    "perfil": "Serralheiro reformado; o neto ofereceu-lhe uma impressora 3D e instalou-lhe a app. Usa o computador para email e notícias.",
+    "literacia_digital": "baixa",
+    "conhecimento_fea": "nenhum (mas tem muita intuição prática sobre o que parte)",
+    "paciencia": "alta",
+    "dispositivo": {"descricao": "iMac antigo com rato, letra pequena difícil de ler", "janela": [1280, 800], "escala": 1.0},
+    "objetivo": "Ver se a peça que o neto lhe mandou aguenta o peso que quer pendurar.",
+    "comportamentos": [
+      "não lê textos longos: se um texto tem mais de uma linha, desiste de o ler",
+      "às vezes carrega no botão ao lado do que queria (erro de alvo) e fica confuso com o resultado",
+      "não conhece termos como 'caso de carga', 'malha' ou 'apoio'; procura palavras do dia a dia",
+      "não usa atalhos de teclado nem o botão direito do rato",
+      "quando aparece uma janela inesperada fecha-a",
+      "desiste se se sentir perdido mais de três vezes seguidas"
+    ],
+    "limite_passos": 40,
+    "espera_max_s": 300
+  },
+  {
+    "id": "ines_estudante",
+    "nome": "Inês",
+    "idade": 21,
+    "perfil": "Estudante de Engenharia Mecânica; usou ANSYS nas aulas. Muito à vontade com software.",
+    "literacia_digital": "alta",
+    "conhecimento_fea": "medio",
+    "paciencia": "baixa",
+    "dispositivo": {"descricao": "MacBook Pro 14\", trackpad", "janela": [1440, 900], "escala": 1.0},
+    "objetivo": "Comparar rapidamente a resistência de duas versões de uma peça para um projeto da faculdade.",
+    "comportamentos": [
+      "espera que funcione como o ANSYS ou o Fusion 360 e procura essas convenções",
+      "experimenta atalhos de teclado (⌘F, Delete, Escape) e o botão direito",
+      "não lê dicas nem textos de ajuda",
+      "fica irritada com esperas longas e diálogos de confirmação"
+    ],
+    "limite_passos": 15,
+    "espera_max_s": 60
+  },
+  {
+    "id": "rui_engenheiro",
+    "nome": "Rui",
+    "idade": 45,
+    "perfil": "Engenheiro mecânico numa empresa de moldes; usa impressão 3D para gabaritos de produção.",
+    "literacia_digital": "alta",
+    "conhecimento_fea": "alto",
+    "paciencia": "alta",
+    "dispositivo": {"descricao": "monitor grande de 27\" com rato", "janela": [1600, 1000], "escala": 1.0},
+    "objetivo": "Validar um gabarito antes de o pôr na linha, com números em que possa confiar.",
+    "comportamentos": [
+      "lê tudo com atenção, incluindo avisos e notas",
+      "desconfia de resultados sem unidades ou sem explicação",
+      "quer controlar parâmetros (malha, ordem dos elementos) e procura opções avançadas"
+    ],
+    "limite_passos": 40,
+    "espera_max_s": 600
+  },
+  {
+    "id": "carlos_oficina",
+    "nome": "Carlos",
+    "idade": 52,
+    "perfil": "Dono de uma pequena oficina que vende peças impressas por encomenda. Aprendeu informática sozinho.",
+    "literacia_digital": "baixa",
+    "conhecimento_fea": "nenhum",
+    "paciencia": "baixa",
+    "dispositivo": {"descricao": "MacBook antigo 13\" com rato", "janela": [1280, 800], "escala": 1.0},
+    "objetivo": "Responder a um cliente: 'esta peça aguenta ou não?'",
+    "comportamentos": [
+      "escreve depressa e erra letras e números (por exemplo 100 em vez de 10, ou 1o em vez de 10)",
+      "usa ponto e vírgula ao calhas nos números decimais",
+      "só quer uma resposta sim/não; ignora gráficos e cores que não perceba",
+      "desiste se demorar mais do que uns minutos ou se tiver de configurar muita coisa"
+    ],
+    "limite_passos": 18,
+    "espera_max_s": 90
+  },
+  {
+    "id": "sofia_teclado",
+    "nome": "Sofia",
+    "idade": 39,
+    "perfil": "Engenheira de produto com uma lesão no punho: não pode usar rato nem trackpad. Usa só o teclado e zoom de 150 %.",
+    "literacia_digital": "alta",
+    "conhecimento_fea": "medio",
+    "paciencia": "media",
+    "dispositivo": {"descricao": "MacBook Pro com zoom do sistema a 150 %, só teclado", "janela": [1000, 650], "escala": 1.5},
+    "objetivo": "Fazer o mesmo que os colegas fazem com o rato, só com o teclado.",
+    "acessibilidade": "so_teclado",
+    "comportamentos": [
+      "usa Tab e Shift+Tab para andar entre controlos, Espaço/Enter para carregar, setas nas listas",
+      "usa atalhos de teclado quando os encontra nos menus",
+      "não consegue clicar na vista 3D; se uma tarefa só se faz com o rato, diz qual e desiste",
+      "precisa de ver claramente onde está o foco"
+    ],
+    "limite_passos": 40,
+    "espera_max_s": 180
+  },
+  {
+    "id": "tiago_impaciente",
+    "nome": "Tiago",
+    "idade": 28,
+    "perfil": "Faz vídeos sobre impressão 3D; testa muitas apps por semana e decide em minutos se valem a pena.",
+    "literacia_digital": "alta",
+    "conhecimento_fea": "baixo",
+    "paciencia": "baixa",
+    "dispositivo": {"descricao": "MacBook Pro 16\", trackpad", "janela": [1512, 950], "escala": 1.0},
+    "objetivo": "Ver se consegue um resultado bonito para mostrar num vídeo em menos de 5 minutos.",
+    "comportamentos": [
+      "não lê nada: clica no que parece o próximo passo óbvio",
+      "ignora avisos e fecha notificações sem as ler",
+      "arrasta e roda a vista 3D por curiosidade",
+      "desiste se em 10 passos não vir progresso"
+    ],
+    "limite_passos": 15,
+    "espera_max_s": 60
+  },
+  {
+    "id": "ana_professora",
+    "nome": "Ana",
+    "idade": 50,
+    "perfil": "Professora de TIC no secundário; prepara uma aula sobre impressão 3D e resistência de materiais.",
+    "literacia_digital": "media",
+    "conhecimento_fea": "baixo",
+    "paciencia": "alta",
+    "dispositivo": {"descricao": "portátil da escola, ecrã 13\", rato", "janela": [1280, 800], "escala": 1.0},
+    "objetivo": "Perceber o fluxo de trabalho para depois o explicar aos alunos.",
+    "comportamentos": [
+      "lê tudo devagar e segue tutoriais passo a passo",
+      "tem medo de estragar alguma coisa: hesita antes de carregar em botões como 'Apagar'",
+      "volta atrás quando não tem a certeza"
+    ],
+    "limite_passos": 40,
+    "espera_max_s": 300
+  },
+  {
+    "id": "marta_materiais",
+    "nome": "Marta",
+    "idade": 31,
+    "perfil": "Engenheira de materiais num laboratório; tem ensaios de tração do seu próprio filamento.",
+    "literacia_digital": "alta",
+    "conhecimento_fea": "medio",
+    "paciencia": "media",
+    "dispositivo": {"descricao": "MacBook Pro 14\" com rato", "janela": [1440, 900], "escala": 1.0},
+    "objetivo": "Usar os valores do seu filamento em vez dos da biblioteca.",
+    "comportamentos": [
+      "escreve números com vírgula decimal (3,2) por hábito português",
+      "às vezes troca dígitos ao escrever valores longos e só repara depois",
+      "procura unidades ao lado de cada campo e confirma-as"
+    ],
+    "limite_passos": 30,
+    "espera_max_s": 240
+  }
+]

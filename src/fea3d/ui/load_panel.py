@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QDoubleSpinBox,
     QHBoxLayout,
@@ -135,6 +136,8 @@ class LoadCasePanel(QWidget):
     highlighted = Signal(object)
     #: The analysis failed; the message.
     failed = Signal(str)
+    #: A job runs (or stopped): running, percent done, stage; for the window's top bar.
+    job_state = Signal(bool, int, str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -176,6 +179,33 @@ class LoadCasePanel(QWidget):
         self.material_info.setObjectName("muted")
         self.material_info.setWordWrap(True)
         self.material_box.add_widget(self.material_info)
+        # Service conditions (pedido 37).
+        self.temperature = QDoubleSpinBox()
+        self.temperature.setRange(-40.0, 200.0)
+        self.temperature.setDecimals(0)
+        self.temperature.setValue(23.0)
+        self.temperature.setSuffix(" °C")
+        self.temperature.valueChanged.connect(self._material_changed)
+        self.temperature_row = self.material_box.add_row(
+            ParameterRow("temperature", self.temperature, 23.0)
+        )
+        self.humidity = QDoubleSpinBox()
+        self.humidity.setRange(0.0, 100.0)
+        self.humidity.setDecimals(0)
+        self.humidity.setSuffix(" %")
+        self.humidity.valueChanged.connect(self._material_changed)
+        self.humidity_row = self.material_box.add_row(ParameterRow("humidity", self.humidity, 0.0))
+        self.calibrate_button = QPushButton()
+        self.calibrate_button.setObjectName("link")
+        self.calibrate_button.clicked.connect(self.ask_calibration)
+        self.new_material_button = QPushButton()
+        self.new_material_button.setObjectName("link")
+        self.new_material_button.clicked.connect(self.ask_new_material)
+        links = QHBoxLayout()
+        links.addWidget(self.new_material_button)
+        links.addWidget(self.calibrate_button)
+        links.addStretch()
+        self.material_box.layout_.addLayout(links)
         layout.addWidget(self.material_box)
 
         # The study: supports and loads, in a tree.
@@ -224,6 +254,27 @@ class LoadCasePanel(QWidget):
 
         # The mesh and the solver, with an Advanced switch as the slicers' process box.
         self.mesh_box = SettingsBox("mesh", advanced_switch=True)
+        # Level: N1 (regions from the settings) or N2 (the sliced G-code in voxels).
+        self.level = QComboBox()
+        self.level.addItem("N1", "n1")
+        self.level.addItem("N2", "n2")
+        self.level.currentIndexChanged.connect(self._level_changed)
+        self.level_row = self.mesh_box.add_row(ParameterRow("level", self.level, "n1"))
+        self.gcode_field = QWidget()
+        gcode = QHBoxLayout(self.gcode_field)
+        gcode.setContentsMargins(0, 0, 0, 0)
+        self.gcode_label = QLabel()
+        self.gcode_label.setObjectName("muted")
+        self.gcode_button = QPushButton()
+        self.gcode_button.clicked.connect(self._ask_gcode)
+        gcode.addWidget(self.gcode_label, 1)
+        gcode.addWidget(self.gcode_button)
+        self.mesh_box.add_widget(self.gcode_field)
+        self.gcode: Path | None = None
+        self.healing = QCheckBox()
+        self.healing_row = self.mesh_box.add_row(
+            ParameterRow("healing", self.healing, False, advanced=True)
+        )
         self.element_size = self._spin(0.2, 50)
         self.element_size.setValue(2.0)
         self.element_size.setSuffix(" mm")
@@ -239,6 +290,7 @@ class LoadCasePanel(QWidget):
             ParameterRow("critical", self.critical_count, 5, advanced=True)
         )
         layout.addWidget(self.mesh_box)
+        self._level_changed()
 
         buttons = QHBoxLayout()
         self.run_button = QPushButton()  # shown in the window's top bar
@@ -263,6 +315,50 @@ class LoadCasePanel(QWidget):
         self.retranslate()
         self._update()
 
+    # ----- level N2 -----
+
+    def _level_changed(self, *_) -> None:
+        n2 = self.level.currentData() == "n2"
+        self.gcode_field.setVisible(n2)
+        self.healing.setEnabled(n2)
+        for row in (self.size_row, self.order_row):
+            row.setEnabled(not n2)  # N2's elements are the voxels of the G-code
+        if hasattr(self, "run_button"):
+            self._update()
+
+    def find_gcode(self) -> Path | None:
+        """A sliced file of the project next to it: <name>*.gcode.3mf or <name>*.gcode."""
+        if self.project is None:
+            return None
+        folder, stem = self.project.parent, self.project.stem
+        for pattern in (f"{stem}*.gcode.3mf", f"{stem}*.gcode"):
+            found = sorted(folder.glob(pattern))
+            if found:
+                return found[0]
+        return None
+
+    def set_gcode(self, path: str | Path | None) -> None:
+        self.gcode = None if path is None else Path(path)
+        self._show_gcode()
+        self._update()
+
+    def _show_gcode(self) -> None:
+        if self.gcode is None:
+            self.gcode_label.setText(self.tr("No sliced G-code yet"))
+        else:
+            self.gcode_label.setText(self.gcode.name)
+            self.gcode_label.setToolTip(str(self.gcode))
+
+    def _ask_gcode(self) -> None:
+        from PySide6.QtWidgets import QFileDialog
+
+        start = str(self.project.parent) if self.project else ""
+        path, _ = QFileDialog.getOpenFileName(
+            self, self.tr("Sliced G-code"), start, self.tr("G-code (*.gcode *.gcode.3mf)")
+        )
+        if path:
+            self.set_gcode(path)
+
     def parameter_rows(self) -> list[tuple[SettingsBox, ParameterRow]]:
         """Every parameter of the panel, for the search and the speed dial."""
         return [(b, r) for b in (self.material_box, self.mesh_box) for r in b.rows]
@@ -279,12 +375,45 @@ class LoadCasePanel(QWidget):
         """The material's short name (its uncalibrated note shows under the list)."""
         return material.name.split(" (")[0]
 
-    def _load_materials(self) -> None:
-        from fea3d.core.materials.library import load_library
+    def material_files(self) -> tuple[str, ...]:
+        """The user's library (calibrated materials, pedido 36), when there is one."""
+        from fea3d.core.materials.calibration import user_library_path
 
-        self.materials = {m.id: m for m in load_library()}
+        path = user_library_path()
+        return (str(path),) if path.exists() else ()
+
+    def _load_materials(self, select: str | None = None) -> None:
+        from fea3d.core.materials.library import MaterialError, load_library
+
+        try:
+            library = load_library(*self.material_files())
+        except MaterialError:  # a broken user file must not hide the default library
+            library = load_library()
+        self.materials = {m.id: m for m in library}
+        current = select or self.material.currentData()
+        self.material.blockSignals(True)
+        self.material.clear()
         for material in self.materials.values():
-            self.material.addItem(self.material_name(material), material.id)
+            mark = "" if material.calibration is None else " ✓"
+            self.material.addItem(self.material_name(material) + mark, material.id)
+        self.material.setCurrentIndex(max(0, self.material.findData(current)))
+        self.material.blockSignals(False)
+
+    def ask_new_material(self) -> None:
+        from fea3d.ui.material_dialog import MaterialDialog
+
+        dialog = MaterialDialog(self.materials, self)
+        dialog.saved.connect(lambda new_id: self._load_materials(new_id))
+        dialog.saved.connect(self._material_changed)
+        dialog.exec()
+
+    def ask_calibration(self) -> None:
+        from fea3d.ui.calibration_dialog import CalibrationDialog
+
+        dialog = CalibrationDialog(self.materials, self)
+        dialog.saved.connect(lambda new_id: self._load_materials(new_id))
+        dialog.saved.connect(self._material_changed)
+        dialog.exec()
 
     # ----- texts -----
 
@@ -332,7 +461,25 @@ class LoadCasePanel(QWidget):
         self.critical_row.set_text(
             self.tr("Critical points"), self.tr("How many weakest points the results list.")
         )
-        for row in (self.material_row, self.size_row, self.order_row, self.critical_row):
+        self.level_row.set_text(
+            self.tr("Level"),
+            self.tr("N1 rebuilds the regions from the settings; N2 uses the sliced G-code."),
+        )
+        self.healing_row.set_text(
+            self.tr("Layer healing"),
+            self.tr("N2: weaken the layer interfaces by how hot they welded (indicative)."),
+        )
+        self.gcode_button.setText(self.tr("G-code…"))
+        self._show_gcode()
+        self.temperature_row.set_text(
+            self.tr("Temperature"), self.tr("Temperature the part works at.")
+        )
+        self.humidity_row.set_text(self.tr("Humidity"), self.tr("Relative humidity around it."))
+        self.calibrate_button.setText(self.tr("Calibrate from tests…"))
+        self.new_material_button.setText(self.tr("New material…"))
+        rows = (self.material_row, self.size_row, self.order_row, self.critical_row)
+        extra = (self.level_row, self.healing_row, self.temperature_row, self.humidity_row)
+        for row in (*rows, *extra):
             row.reset_button.setToolTip(self.tr("Back to the default value"))
         self.search.refresh()
         self._material_changed()
@@ -372,6 +519,16 @@ class LoadCasePanel(QWidget):
         )
         if not material.calibrated:
             text += "\n" + self.tr("Not calibrated: indicative values.")
+        if hasattr(self, "temperature"):
+            from fea3d.core.materials.calibration import service_factors
+
+            stiff, strong = service_factors(
+                material, self.temperature.value(), self.humidity.value()
+            )
+            if (stiff, strong) != (1.0, 1.0):
+                text += "\n" + self.tr(
+                    "In service: stiffness ×{0:.2f}, strength ×{1:.2f} (provisional)."
+                ).format(stiff, strong)
         self.material_info.setText(text)
 
     # ----- the object and the picked faces -----
@@ -383,6 +540,9 @@ class LoadCasePanel(QWidget):
         self.case_index = 0
         self._counters = dict.fromkeys(self._counters, 0)
         self._fill_cases()
+        if hasattr(self, "gcode_label"):
+            self.gcode = self.find_gcode()
+            self._show_gcode()
         self.set_selection(np.zeros(0, dtype=np.int64), 0.0)
 
     # ----- load cases (pedido 26) -----
@@ -687,6 +847,10 @@ class LoadCasePanel(QWidget):
         if self.object_id is None:
             found.append(("object", self.tr("Open a project and choose a part.")))
             return found
+        if self.level.currentData() == "n2" and self.gcode is None:
+            found.append(
+                ("gcode", self.tr("Choose the sliced G-code for N2: G-code… in the panel."))
+            )
         for k, case in enumerate(self.cases):
             active = [i for i in case.items if not i.suppressed]
             problems = []
@@ -730,6 +894,7 @@ class LoadCasePanel(QWidget):
         self.compare_button.setEnabled(ready and not running)
         self.recommend_button.setEnabled(ready and not running)
         self.cancel_button.setEnabled(running)
+        self.job_state.emit(running, self.progress.value(), self.status.text())
 
     # ----- running -----
 
@@ -738,15 +903,32 @@ class LoadCasePanel(QWidget):
             project_3mf=str(self.project),
             object=str(self.object_id),
             material=self.material.currentData(),
+            material_files=self.material_files(),
+            service_temperature=self.temperature.value(),
+            humidity=self.humidity.value(),
             load_cases=self.load_cases(),
             edge_length=self.element_size.value(),
             order=self.order.currentData(),
+            level=self.level.currentData(),
+            gcode=None if self.gcode is None else str(self.gcode),
+            healing=self.healing.isChecked(),
             critical_points=self.critical_count.value(),
             rve_voxels_per_line=self.rve_voxels_per_line,
         )
 
+    def licensed(self, feature: str) -> bool:
+        """Whether the licence allows ``feature`` (pedido 40); says so when it does not."""
+        from fea3d import licensing
+
+        if licensing.allowed(feature):
+            return True
+        self.status.setText(self.tr("Your licence does not include this. Help > Licence."))
+        return False
+
     def run(self) -> bool:
         if self.project is None or self.object_id is None:
+            return False
+        if not self.licensed(self.level.currentData()):
             return False
         root = self.results_root or self.project.parent / f"{self.project.stem} FEA3D"
         self._destination = root / time.strftime("%Y%m%d-%H%M%S")
@@ -779,6 +961,8 @@ class LoadCasePanel(QWidget):
         from fea3d.compute.recommend import RecommendationJob
 
         if self.project is None or self.object_id is None:
+            return False
+        if not self.licensed("recommend"):
             return False
         root = self.results_root or self.project.parent / f"{self.project.stem} FEA3D"
         self._destination = root / (time.strftime("%Y%m%d-%H%M%S") + "-recommendation")

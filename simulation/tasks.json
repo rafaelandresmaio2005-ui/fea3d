@@ -1,0 +1,149 @@
+[
+  {
+    "id": "abrir_projeto",
+    "titulo": "Abrir um projeto do Bambu Studio e escolher a peça",
+    "objetivo": "Tens o projeto travel_case.3mf (feito no Bambu Studio) na pasta de projetos. Abre-o na app e escolhe a peça 'Q-tip Case' para analisar.",
+    "ficheiros": ["travel_case.3mf"],
+    "inicio": {},
+    "criterios": [
+      {"tipo": "projeto_aberto", "ficheiro": "travel_case.3mf"},
+      {"tipo": "peca_escolhida", "nome_contem": "Q-tip"}
+    ]
+  },
+  {
+    "id": "fluxo_completo",
+    "titulo": "Do ficheiro ao resultado: prender, carregar e calcular",
+    "objetivo": "Tens uma peça simples, caixa_simples.3mf (uma barra de 20 × 10 × 5 mm), na pasta de projetos. Queres saber se aguenta: abre-a, prende-a por uma das pontas pequenas, põe uma força de 10 N para baixo na outra ponta e manda calcular.",
+    "ficheiros": ["caixa_simples.3mf"],
+    "inicio": {},
+    "criterios": [
+      {"tipo": "condicao", "kind": "fixed"},
+      {"tipo": "condicao", "kind": "force"},
+      {"tipo": "calculo_concluido"}
+    ]
+  },
+  {
+    "id": "apoio_e_forca",
+    "titulo": "Pôr um apoio e uma força",
+    "objetivo": "A peça caixa_simples.3mf já está aberta. Prende-a por uma das pontas pequenas e põe uma força de 10 N para baixo na ponta oposta. Não precisas de calcular.",
+    "ficheiros": ["caixa_simples.3mf"],
+    "inicio": {"projeto": "caixa_simples.3mf"},
+    "criterios": [
+      {"tipo": "condicao", "kind": "fixed"},
+      {"tipo": "condicao", "kind": "force"}
+    ]
+  },
+  {
+    "id": "ler_fator_seguranca",
+    "titulo": "Ler o resultado: a peça aguenta?",
+    "objetivo": "A análise da peça já foi calculada e os resultados estão no ecrã. Descobre qual é o fator de segurança da peça e diz se ela aguenta. Quando souberes, conclui com a tua resposta (o número e se aguenta).",
+    "ficheiros": ["caixa_simples.3mf"],
+    "inicio": {
+      "projeto": "caixa_simples.3mf",
+      "condicoes": [
+        {"kind": "fixed", "normal": [-1, 0, 0]},
+        {"kind": "force", "normal": [1, 0, 0], "valor": [0, 0, -10]}
+      ],
+      "calcular": true
+    },
+    "criterios": [
+      {"tipo": "resposta_sf", "tolerancia": 0.15}
+    ]
+  },
+  {
+    "id": "exportar_relatorio",
+    "titulo": "Guardar o relatório em PDF",
+    "objetivo": "Os resultados da análise estão no ecrã. Guarda um relatório em PDF para mandar a um cliente.",
+    "ficheiros": ["caixa_simples.3mf"],
+    "inicio": {
+      "projeto": "caixa_simples.3mf",
+      "condicoes": [
+        {"kind": "fixed", "normal": [-1, 0, 0]},
+        {"kind": "force", "normal": [1, 0, 0], "valor": [0, 0, -10]}
+      ],
+      "calcular": true
+    },
+    "criterios": [
+      {"tipo": "pdf_exportado"}
+    ]
+  },
+  {
+    "id": "material_novo",
+    "titulo": "Criar um material próprio e usá-lo",
+    "objetivo": "A peça já está aberta. O teu filamento não está na lista: cria um material novo chamado 'PETG Oficina', baseado no PETG, e escolhe-o para a peça.",
+    "ficheiros": ["caixa_simples.3mf"],
+    "inicio": {"projeto": "caixa_simples.3mf"},
+    "criterios": [
+      {"tipo": "material_criado"},
+      {"tipo": "material_escolhido", "nome_contem": "Oficina"}
+    ]
+  },
+  {
+    "id": "mudar_material",
+    "titulo": "Trocar o material e voltar a calcular",
+    "objetivo": "A peça foi calculada em PLA e os resultados estão no ecrã. Queres ver se em PETG aguenta melhor: muda o material para PETG e volta a calcular.",
+    "ficheiros": ["caixa_simples.3mf"],
+    "inicio": {
+      "projeto": "caixa_simples.3mf",
+      "condicoes": [
+        {"kind": "fixed", "normal": [-1, 0, 0]},
+        {"kind": "force", "normal": [1, 0, 0], "valor": [0, 0, -10]}
+      ],
+      "calcular": true
+    },
+    "criterios": [
+      {"tipo": "material_escolhido", "nome_contem": "PETG"},
+      {"tipo": "calculo_concluido"}
+    ]
+  },
+  {
+    "id": "segundo_caso",
+    "titulo": "Juntar um segundo caso de carga",
+    "objetivo": "A peça já tem um apoio e uma força para baixo. Ela também pode ser puxada para cima: cria um segundo caso de carga com a mesma força mas para cima.",
+    "ficheiros": ["caixa_simples.3mf"],
+    "inicio": {
+      "projeto": "caixa_simples.3mf",
+      "condicoes": [
+        {"kind": "fixed", "normal": [-1, 0, 0]},
+        {"kind": "force", "normal": [1, 0, 0], "valor": [0, 0, -10]}
+      ]
+    },
+    "criterios": [
+      {"tipo": "casos_de_carga", "minimo": 2}
+    ]
+  },
+  {
+    "id": "nivel_n2",
+    "titulo": "Calcular com o G-code fatiado (N2)",
+    "objetivo": "O projeto travel_case.3mf está aberto e tens também o G-code fatiado, travel_case_plate_1.gcode.3mf, na pasta de projetos. Escolhe a peça 'Q-tip Case', prende-a pelo fundo, põe uma força de 20 N para baixo no topo e calcula usando o G-code real (nível N2).",
+    "ficheiros": ["travel_case.3mf", "travel_case_plate_1.gcode.3mf"],
+    "inicio": {"projeto": "travel_case.3mf"},
+    "limite_tempo_s": 1800,
+    "criterios": [
+      {"tipo": "peca_escolhida", "nome_contem": "Q-tip"},
+      {"tipo": "nivel", "valor": "n2"},
+      {"tipo": "calculo_concluido"}
+    ]
+  },
+  {
+    "id": "preferencias",
+    "titulo": "Mudar unidades e separador decimal",
+    "objetivo": "Prefere ver as forças em kN e os números com vírgula decimal (1,5). Muda isso nas definições da app.",
+    "ficheiros": [],
+    "inicio": {},
+    "criterios": [
+      {"tipo": "preferencia", "chave": "force", "valor": "kN"},
+      {"tipo": "preferencia", "chave": "decimal", "valor": "comma"}
+    ]
+  },
+  {
+    "id": "tutorial",
+    "titulo": "Primeira vez: seguir o tutorial",
+    "objetivo": "É a primeira vez que abres a app. Aprende a usá-la seguindo o tutorial até ao fim.",
+    "ficheiros": ["caixa_simples.3mf"],
+    "inicio": {"primeira_vez": true},
+    "criterios": [
+      {"tipo": "tutorial_concluido"}
+    ]
+  }
+]

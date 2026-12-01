@@ -1,0 +1,6 @@
+[
+  {"acao": "clicar", "nome": "Ficheiro", "papel": "MenuItem"},
+  {"acao": "clicar", "nome": "Exportar relatório PDF…", "papel": "MenuItem"},
+  {"acao": "tecla", "teclas": "Enter"},
+  {"acao": "esperar", "segundos": 15}
+]

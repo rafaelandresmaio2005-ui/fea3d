@@ -202,7 +202,18 @@ def critical_points(
     ]
 
 
-def safety_range(minimum: float, calibrated: bool) -> tuple[float, float, float]:
-    """(low, nominal, high) of the part's safety factor, from the strength uncertainty."""
-    u = UNCERTAINTY_CALIBRATED if calibrated else UNCERTAINTY_UNCALIBRATED
+def safety_range(
+    minimum: float, calibrated: bool, cov: float | None = None
+) -> tuple[float, float, float]:
+    """(low, nominal, high) of the part's safety factor, from the strength uncertainty.
+
+    Pedido 38: with the measured spread of the strengths (``cov``, from the calibration),
+    the interval is ±1.645 CoV (90 % of parts, normal strengths), at least the
+    calibrated ±10 % (the model's own error); without measurements, ±30 %.
+    """
+    if cov is not None and calibrated:
+        u = max(UNCERTAINTY_CALIBRATED, 1.645 * cov)
+    else:
+        u = UNCERTAINTY_CALIBRATED if calibrated else UNCERTAINTY_UNCALIBRATED
+    u = min(u, 0.95)
     return (minimum * (1 - u), minimum, minimum * (1 + u))

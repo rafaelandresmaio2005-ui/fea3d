@@ -150,6 +150,8 @@ def style_sheet(c: dict[str, str]) -> str:
     }}
     QToolBar#topbar QToolButton[tab="true"]:disabled {{ color: rgba(255, 255, 255, 0.28); }}
     QToolBar#topbar QToolButton[tab="true"]:hover:!checked {{ color: {c["topbar_text"]}; }}
+    QToolBar#topbar QLabel#topStatus {{ color: {c["topbar_muted"]}; padding: 0 8px; }}
+    QToolBar#topbar QProgressBar#topProgress {{ background: rgba(255, 255, 255, 0.14); }}
 
     /* Buttons */
     QPushButton {{

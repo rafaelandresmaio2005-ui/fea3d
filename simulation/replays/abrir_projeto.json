@@ -1,0 +1,6 @@
+[
+  {"acao": "clicar", "nome": "Abrir 3MF…", "papel": "Button"},
+  {"acao": "escrever", "texto": "travel_case.3mf"},
+  {"acao": "tecla", "teclas": "Enter"},
+  {"acao": "clicar", "nome": "Q-tip", "papel": "TreeItem"}
+]

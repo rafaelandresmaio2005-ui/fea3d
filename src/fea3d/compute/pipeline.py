@@ -23,7 +23,7 @@ import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 import numpy as np
 from annotated_types import Gt
@@ -51,6 +51,16 @@ class AnalysisRequest(Schema):
     #: Several load cases (pedido 26); ``load_case`` alone is the same as one here.
     load_cases: tuple[LoadCase, ...] = ()
     orientation: Orientation = Orientation()
+    #: Service conditions (pedido 37): the material is scaled to them.
+    service_temperature: float = Field(default=23.0, description="°C")
+    humidity: float = Field(default=0.0, ge=0, le=100, description="% relative humidity")
+    #: N1 (regions from the settings, tetrahedra) or N2 (the G-code in voxels, bricks).
+    level: Literal["n1", "n2"] = "n1"
+    #: N2: the sliced plate (.gcode or .gcode.3mf) and, for a .gcode.3mf, its plate.
+    gcode: str | None = None
+    plate: int | None = None
+    #: N2: soften the layer interfaces by their healing, from a thermal history (35).
+    healing: bool = False
     #: Slicer settings to change from the 3MF's, by name (pedido 27: e.g. wall_loops,
     #: sparse_infill_density), as the slicer writes them.
     settings: dict[str, str] = Field(default_factory=dict)
@@ -102,13 +112,13 @@ def run_analysis(
     from fea3d.core.failure.tsai_wu import (
         TsaiWu,
         critical_points,
-        element_safety,
         safety_range,
     )
     from fea3d.core.geometry.regions import RegionSettings, segment
     from fea3d.core.geometry.tetmesh import build_tetmesh
     from fea3d.core.homogenization.patterns import pattern_for_slicer
     from fea3d.core.homogenization.tables import ResultCache, build_table
+    from fea3d.core.materials.calibration import strength_cov
     from fea3d.core.materials.elasticity import stiffness_matrix
     from fea3d.core.materials.library import load_library
     from fea3d.core.slicer.model3mf import read_3mf
@@ -116,6 +126,8 @@ def run_analysis(
     from fea3d.core.solver.model import (
         boundaries_for_load_case,
         element_stiffness,
+        region_fractions,
+        region_stiffness,
         skfem_mesh,
     )
 
@@ -146,6 +158,30 @@ def run_analysis(
         surface.vertices[:, 2] -= surface.vertices[:, 2].min()
     cases = [_turned_load_case(case, R) for case in request.cases]
 
+    if request.level == "n2":
+        from fea3d.compute.n2 import run_n2, write_fields
+        from fea3d.core.materials.library import load_library as library_of
+        from fea3d.core.solver.static import SolverError
+
+        if not np.allclose(R, np.eye(3)):
+            raise SolverError("N2 analyses the part as the G-code prints it: no orientation")
+        material = _service_material(
+            library_of(*request.material_files)[request.material], request, notes
+        )
+        solved, mesh, regions, mass = run_n2(request, surface, material, cases, step, notes)
+        inputs = _inputs(request, obj, material, values, len(mesh))
+        inputs["level"] = "N2"
+        inputs["gcode"] = Path(request.gcode).name
+        return _write_outputs(
+            output,
+            request,
+            solved,
+            lambda path, result, safety: write_fields(path, mesh, regions, result, safety),
+            mass,
+            inputs,
+            step,
+        )
+
     step("regions", 0.1)
     settings = RegionSettings.from_slicer(values)
     segmentation = segment(surface, settings)
@@ -156,7 +192,7 @@ def run_analysis(
 
     step("materials", 0.45)
     library = load_library(*request.material_files)
-    material = library[request.material]
+    material = _service_material(library[request.material], request, notes)
     bead = stiffness_matrix(material.elasticity)
     pattern_name = str(values.get("sparse_infill_pattern", "gyroid"))
     density_text = str(values.get("sparse_infill_density", "15%")).strip().rstrip("%")
@@ -180,6 +216,8 @@ def run_analysis(
         if extrapolated:
             notes.append(extrapolated)
     stiffness = element_stiffness(tetmesh, bead, infill)
+    parts = region_stiffness(tetmesh, bead, infill)
+    shares = region_fractions(tetmesh)
 
     mesh = skfem_mesh(tetmesh)
     criterion = TsaiWu.from_strength(material.strength, material.interlayer_bond_factor)
@@ -192,18 +230,36 @@ def run_analysis(
         boundaries = boundaries_for_load_case(mesh, surface, load_case)
         result = static.solve_static(mesh, stiffness, boundaries, request.order)
         step("safety", 0.55 + (k + 0.8) * share, name)
-        safety = element_safety(
-            result.stress, tetmesh.axes, tetmesh.regions, tetmesh.cross_ply, criterion, bead, infill
+        safety, governing = mixed_safety(
+            result.stress, tetmesh, stiffness, parts, shares, criterion, bead, infill
         )
-        points = critical_points(safety, centroids, tetmesh.regions, request.critical_points)
+        points = critical_points(safety, centroids, governing, request.critical_points)
         minimum = float(np.min(safety.safety_factor))
-        sf_range = safety_range(minimum, material.calibrated) if math.isfinite(minimum) else None
+        sf_range = (
+            safety_range(minimum, material.calibrated, strength_cov(material))
+            if math.isfinite(minimum)
+            else None
+        )
         case_notes = notes + list(result.notes) + _bolt_notes(surface, load_case)
         solved.append((load_case, result, safety, points, sf_range, case_notes))
 
     step("write", 0.95)
     mass = _mass(tetmesh, density, material.density)
     inputs = _inputs(request, obj, material, values, len(tetmesh))
+
+    return _write_outputs(
+        output,
+        request,
+        solved,
+        lambda path, result, safety: _write_fields(path, tetmesh, result, safety),
+        mass,
+        inputs,
+        step,
+    )
+
+
+def _write_outputs(output, request, solved, write_fields, mass, inputs, step) -> AnalysisOutput:
+    """Each load case in its folder (when there are several), the governing one on top."""
 
     def nominal(entry) -> float:
         return math.inf if entry[4] is None else entry[4][1]
@@ -214,7 +270,7 @@ def run_analysis(
         for k, (load_case, result, safety, points, sf_range, case_notes) in enumerate(solved):
             folder = output / "cases" / f"{k + 1:02d}"
             folder.mkdir(parents=True, exist_ok=True)
-            _write_fields(folder / "fields.vtu", tetmesh, result, safety)
+            write_fields(folder / "fields.vtu", result, safety)
             _write_summary(
                 folder / "results.yaml", request, load_case, result, safety, points, sf_range,
                 case_notes, mass=mass, inputs=inputs,
@@ -229,7 +285,7 @@ def run_analysis(
             )
     load_case, result, safety, points, sf_range, case_notes = solved[governing]
     fields_file = output / "fields.vtu"
-    _write_fields(fields_file, tetmesh, result, safety)
+    write_fields(fields_file, result, safety)
     summary_file = output / "results.yaml"
     _write_summary(
         summary_file,
@@ -317,13 +373,84 @@ def _describe_case(case: LoadCase) -> dict:
     return {"name": case.name, "items": items}
 
 
-def _mass(tetmesh, infill_density: float, density: float) -> float:
-    """Grams of plastic: walls and top/bottom solid, the infill at its density."""
+#: Share of an element below which a region it holds is left out of its safety factor
+#: (one of the 20 sample points is 5 %).
+MIN_SHARE = 0.05
+
+
+def mixed_safety(stress, tetmesh, stiffness, parts, shares, criterion, bead, infill):
+    """Safety factor of every element, worst over the regions it holds.
+
+    The regions of a mixed element strain together (as in its stiffness): the strain is
+    the element's stress through its mixed stiffness, and each region's stress is its own
+    stiffness times that strain; each region is checked with its own axes and strengths.
+    Returns the safety and the region that governs each element.
+    """
+    from fea3d.core.failure.tsai_wu import ElementSafety, element_safety
     from fea3d.core.geometry.regions import Region
 
-    volumes = tetmesh.region_volumes()
-    solid = volumes.get(Region.WALL, 0.0) + volumes.get(Region.SOLID, 0.0)
-    plastic = solid + infill_density * volumes.get(Region.INFILL, 0.0)
+    regions = np.asarray(tetmesh.regions)
+    if tetmesh.region_axes is None:
+        safety = element_safety(
+            stress, tetmesh.axes, regions, tetmesh.cross_ply, criterion, bead, infill
+        )
+        return safety, regions
+    strain = np.linalg.solve(stiffness, stress[..., None])[..., 0]
+    sf = np.full(len(stress), np.inf)
+    local = np.zeros_like(stress)
+    mode = np.zeros(len(stress), dtype=np.int64)
+    governing = regions.copy()
+    for k, region in enumerate((Region.WALL, Region.SOLID, Region.INFILL)):
+        present = (shares[:, k] >= MIN_SHARE) | (regions == region)
+        if not present.any():
+            continue
+        own = np.einsum("mij,mj->mi", parts[k][present], strain[present])
+        cross = (
+            np.asarray(tetmesh.tall)[present]
+            if region == Region.SOLID
+            else np.zeros(int(present.sum()), bool)
+        )
+        part = element_safety(
+            own,
+            tetmesh.region_axes[present, k],
+            np.full(int(present.sum()), int(region)),
+            cross,
+            criterion,
+            bead,
+            infill,
+        )
+        index = np.flatnonzero(present)
+        worse = part.safety_factor < sf[index]
+        chosen = index[worse]
+        sf[chosen] = part.safety_factor[worse]
+        local[chosen] = part.local_stress[worse]
+        mode[chosen] = part.mode[worse]
+        governing[chosen] = int(region)
+    return ElementSafety(sf, local, mode), governing
+
+
+def _service_material(material, request, notes: list[str]):
+    """The material at the request's temperature and humidity (pedido 37)."""
+    from fea3d.core.materials.calibration import at_service, service_factors
+
+    stiff, strong = service_factors(material, request.service_temperature, request.humidity)
+    if (stiff, strong) != (1.0, 1.0):
+        notes.append(
+            f"at {request.service_temperature:g} °C and {request.humidity:g} % RH: stiffness "
+            f"x{stiff:.2f}, strength x{strong:.2f}"
+            + (" (provisional values)" if material.service.provisional else "")
+        )
+    return at_service(material, request.service_temperature, request.humidity)
+
+
+def _mass(tetmesh, infill_density: float, density: float) -> float:
+    """Grams of plastic: walls and top/bottom solid, the infill at its density (each
+    element by its share of each region)."""
+    from fea3d.core.solver.model import region_fractions
+
+    volumes = tetmesh.volumes()
+    shares = region_fractions(tetmesh)
+    plastic = float((volumes * (shares[:, 0] + shares[:, 1] + infill_density * shares[:, 2])).sum())
     return float(plastic * density * 1e6)  # t/mm³ -> g/mm³
 
 

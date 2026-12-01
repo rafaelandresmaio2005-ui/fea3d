@@ -18,7 +18,6 @@ import numpy as np
 import trimesh
 from skfem import MeshTet
 
-from fea3d.core.geometry.regions import Region
 from fea3d.core.geometry.tetmesh import TetMesh
 from fea3d.core.materials.elasticity import in_plane_average, rotate_stiffness
 from fea3d.core.schemas.loads import LoadCase
@@ -42,14 +41,56 @@ def element_stiffness(
 
     ``bead_stiffness`` is the material in bead axes; ``infill_stiffness`` the infill's
     effective stiffness in pattern axes (x = infill direction), e.g. ``table(density)``.
+
+    An element that mixes regions (a wall band thinner than the element, the edge of a
+    top shell) gets the average of the stiffness of each region, turned to that region's
+    own axes and weighted by its share of the element (Voigt: the regions strain
+    together, exact along the band, stiffer than the band across it).
     """
+    return sum(
+        fraction[:, None, None] * C
+        for fraction, C in zip(
+            region_fractions(tetmesh).T,
+            region_stiffness(tetmesh, bead_stiffness, infill_stiffness),
+            strict=True,
+        )
+    )
+
+
+def region_fractions(tetmesh: TetMesh) -> np.ndarray:
+    """(M, 3) share of WALL, SOLID, INFILL used for the stiffness: the sampled fractions,
+    or the element's region alone when the mesh has no region axes."""
+    if tetmesh.region_axes is None:
+        return np.stack([tetmesh.regions == r for r in (1, 2, 3)], axis=1).astype(float)
+    fractions = np.asarray(tetmesh.fractions, dtype=float)
+    return fractions / np.maximum(fractions.sum(axis=1, keepdims=True), 1e-12)
+
+
+def region_stiffness(
+    tetmesh: TetMesh, bead_stiffness: np.ndarray, infill_stiffness: np.ndarray
+) -> list[np.ndarray]:
+    """[(M, 6, 6)] * 3: the global stiffness each region (WALL, SOLID, INFILL) would give
+    each element, in its own axes."""
     bead = np.asarray(bead_stiffness, dtype=float)
-    cross_ply = in_plane_average(bead, angles=(0, 90))
-    local = np.empty((len(tetmesh), 6, 6))
-    local[:] = bead
-    local[(tetmesh.regions == Region.SOLID) & tetmesh.cross_ply] = cross_ply
-    local[tetmesh.regions == Region.INFILL] = np.asarray(infill_stiffness, dtype=float)
-    return rotate_stiffness(local, tetmesh.axes)
+    infill = np.asarray(infill_stiffness, dtype=float)
+    cross = in_plane_average(bead, angles=(0, 90))
+    n = len(tetmesh)
+    if tetmesh.region_axes is None:
+        axes = np.broadcast_to(tetmesh.axes[:, None], (n, 3, 3, 3))
+        tall = np.asarray(tetmesh.cross_ply, dtype=bool)
+    else:
+        axes = tetmesh.region_axes
+        tall = np.asarray(tetmesh.tall, dtype=bool)
+    solid = np.empty((n, 6, 6))
+    solid[:] = bead
+    solid[tall] = cross
+    return [
+        rotate_stiffness(np.broadcast_to(bead, (n, 6, 6)).copy(), np.ascontiguousarray(axes[:, 0])),
+        rotate_stiffness(solid, np.ascontiguousarray(axes[:, 1])),
+        rotate_stiffness(
+            np.broadcast_to(infill, (n, 6, 6)).copy(), np.ascontiguousarray(axes[:, 2])
+        ),
+    ]
 
 
 def facets_for_faces(

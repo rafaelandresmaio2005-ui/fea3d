@@ -12,6 +12,19 @@ materials:
     name: PLA (generic, not calibrated)
     model_type: linear_orthotropic
     calibrated: false
+    # Pedido 37: relative to 23 °C and dry; PROVISIONAL literature-range values.
+    service:
+      provisional: true
+      temperature:
+        - {at: 23, stiffness: 1, strength: 1}
+        - {at: 40, stiffness: 0.92, strength: 0.88}
+        - {at: 50, stiffness: 0.75, strength: 0.7}
+        - {at: 55, stiffness: 0.5, strength: 0.45}
+        - {at: 60, stiffness: 0.15, strength: 0.12}
+      humidity:
+        - {at: 0, stiffness: 1, strength: 1}
+        - {at: 50, stiffness: 1, strength: 0.99}
+        - {at: 85, stiffness: 0.97, strength: 0.95}
     density: 1.24 g/cm^3
     elasticity:
       E1: 3.2 GPa
@@ -39,6 +52,19 @@ materials:
     name: PETG (generic, not calibrated)
     model_type: elastoplastic
     calibrated: false
+    # Pedido 37: relative to 23 °C and dry; PROVISIONAL literature-range values.
+    service:
+      provisional: true
+      temperature:
+        - {at: 23, stiffness: 1, strength: 1}
+        - {at: 50, stiffness: 0.9, strength: 0.85}
+        - {at: 65, stiffness: 0.7, strength: 0.65}
+        - {at: 75, stiffness: 0.4, strength: 0.35}
+        - {at: 80, stiffness: 0.15, strength: 0.12}
+      humidity:
+        - {at: 0, stiffness: 1, strength: 1}
+        - {at: 50, stiffness: 0.99, strength: 0.98}
+        - {at: 85, stiffness: 0.96, strength: 0.94}
     density: 1.27 g/cm^3
     elasticity:
       E1: 2.1 GPa
@@ -69,6 +95,19 @@ materials:
     name: ABS (generic, not calibrated)
     model_type: linear_orthotropic
     calibrated: false
+    # Pedido 37: relative to 23 °C and dry; PROVISIONAL literature-range values.
+    service:
+      provisional: true
+      temperature:
+        - {at: 23, stiffness: 1, strength: 1}
+        - {at: 60, stiffness: 0.88, strength: 0.85}
+        - {at: 80, stiffness: 0.75, strength: 0.7}
+        - {at: 95, stiffness: 0.5, strength: 0.45}
+        - {at: 105, stiffness: 0.15, strength: 0.1}
+      humidity:
+        - {at: 0, stiffness: 1, strength: 1}
+        - {at: 50, stiffness: 0.99, strength: 0.99}
+        - {at: 85, stiffness: 0.97, strength: 0.96}
     density: 1.04 g/cm^3
     elasticity:
       E1: 2.2 GPa
@@ -97,6 +136,19 @@ materials:
     name: ASA (generic, not calibrated)
     model_type: linear_orthotropic
     calibrated: false
+    # Pedido 37: relative to 23 °C and dry; PROVISIONAL literature-range values.
+    service:
+      provisional: true
+      temperature:
+        - {at: 23, stiffness: 1, strength: 1}
+        - {at: 60, stiffness: 0.88, strength: 0.85}
+        - {at: 80, stiffness: 0.73, strength: 0.68}
+        - {at: 90, stiffness: 0.5, strength: 0.45}
+        - {at: 100, stiffness: 0.15, strength: 0.1}
+      humidity:
+        - {at: 0, stiffness: 1, strength: 1}
+        - {at: 50, stiffness: 0.99, strength: 0.99}
+        - {at: 85, stiffness: 0.97, strength: 0.96}
     density: 1.07 g/cm^3
     elasticity:
       E1: 2.0 GPa
@@ -124,6 +176,16 @@ materials:
     name: TPU 95A (generic, not calibrated, indicative only)
     model_type: hyperelastic
     calibrated: false
+    # Pedido 37: relative to 23 °C and dry; PROVISIONAL literature-range values.
+    service:
+      provisional: true
+      temperature:
+        - {at: 23, stiffness: 1, strength: 1}
+        - {at: 50, stiffness: 0.8, strength: 0.8}
+        - {at: 80, stiffness: 0.6, strength: 0.6}
+      humidity:
+        - {at: 0, stiffness: 1, strength: 1}
+        - {at: 85, stiffness: 0.95, strength: 0.95}
     density: 1.21 g/cm^3
     # Small-strain moduli; large strains use the hyperelastic law below.
     elasticity:

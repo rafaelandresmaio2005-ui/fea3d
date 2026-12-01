@@ -3,10 +3,11 @@
 The mesh comes from fTetWild (pytetwild), run in its own process (see tetwild_worker).
 Each element gets:
 
-- **region fractions**: the share of WALL, SOLID and INFILL in the element, from its
-  centroid and the 4 Gauss points (see :mod:`.regions`); elements larger than the shells
-  mix regions. The element's **region** is the one with most points (the centroid breaks
-  ties). Points just outside the layer outlines (fTetWild keeps the surface within a
+- **region fractions**: the share of WALL, SOLID and INFILL in the element, counted on
+  20 points of a lattice inside it (see :mod:`.regions`); elements larger than the
+  shells mix regions, and their stiffness mixes them too (:mod:`fea3d.core.solver.model`).
+  The element's **region** (for the maps and the axes) is the one with most points (the
+  centroid breaks ties). Points just outside the layer outlines (fTetWild keeps the surface within a
   small envelope) belong to the outermost region, the walls.
 - **local axes** 1-2-3 as the columns of a rotation R (global coordinates), the
   convention of :mod:`fea3d.core.materials.elasticity`:
@@ -65,6 +66,12 @@ class TetMesh:
     fractions: np.ndarray
     #: (M,) solid elements tall enough to hold layers in both directions (see above).
     cross_ply: np.ndarray
+    #: (M, 3, 3, 3) local axes each region would have in the element (WALL, SOLID,
+    #: INFILL): an element that mixes regions gets the stiffness of each, turned to its
+    #: own axes and weighted by its fraction. None: every element is its region alone.
+    region_axes: np.ndarray | None = None
+    #: (M,) elements at least CROSS_PLY_LAYERS layers tall: their solid share is cross-ply.
+    tall: np.ndarray | None = None
 
     def __len__(self) -> int:
         return len(self.tets)
@@ -85,10 +92,11 @@ class TetMesh:
         return 12 * (3 * np.abs(self.volumes())) ** (2 / 3) / squares
 
     def region_volumes(self) -> dict[Region, float]:
+        """Volume of each region: each element by its share of the region."""
         volumes = self.volumes()
         return {
-            region: float(volumes[self.regions == region].sum())
-            for region in (Region.WALL, Region.SOLID, Region.INFILL)
+            region: float((volumes * self.fractions[:, k]).sum())
+            for k, region in enumerate((Region.WALL, Region.SOLID, Region.INFILL))
         }
 
     def boundary_faces(self) -> np.ndarray:
@@ -181,17 +189,22 @@ def _angle(degrees: np.ndarray | float) -> np.ndarray:
     return np.column_stack([np.cos(radians), np.sin(radians)])
 
 
-# Barycentric coordinates of the centroid and the 4-point Gauss rule of a tetrahedron.
-_A, _B = 0.5854101966249685, 0.1381966011250105
-SAMPLE_POINTS = np.array(
-    [
-        [0.25, 0.25, 0.25, 0.25],
-        [_A, _B, _B, _B],
-        [_B, _A, _B, _B],
-        [_B, _B, _A, _B],
-        [_B, _B, _B, _A],
+def _lattice_points(n: int = 7) -> np.ndarray:
+    """Barycentric points (i, j, k, l) / n with all of them positive: a uniform interior
+    lattice of the tetrahedron (n = 7: 20 points)."""
+    points = [
+        (i, j, k, n - i - j - k)
+        for i in range(1, n)
+        for j in range(1, n)
+        for k in range(1, n)
+        if n - i - j - k >= 1
     ]
-)
+    return np.array(points, dtype=float) / n
+
+
+#: Points where the share of each region in an element is counted (20 of them, so that a
+#: wall band thinner than the element still gets its share, in steps of 5 %).
+FRACTION_POINTS = _lattice_points()
 
 
 def _regions_at(points: np.ndarray, segmentation: Segmentation) -> np.ndarray:
@@ -204,14 +217,16 @@ def _regions_at(points: np.ndarray, segmentation: Segmentation) -> np.ndarray:
 def element_regions(
     nodes: np.ndarray, tets: np.ndarray, segmentation: Segmentation
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Region of each element (most of its 5 sample points) and the (M, 3) fractions."""
+    """Region of each element and the (M, 3) fractions: the share of
+    :data:`FRACTION_POINTS` in each region. The region is the one with the largest share;
+    on a tie, the centroid's."""
     corners = nodes[tets]  # (M, 4, 3)
-    points = np.einsum("sk,mkd->msd", SAMPLE_POINTS, corners).reshape(-1, 3)
-    samples = _regions_at(points, segmentation).reshape(len(tets), len(SAMPLE_POINTS))
-    counts = np.stack([(samples == r).sum(axis=1) for r in (1, 2, 3)], axis=1)
-    fractions = counts / len(SAMPLE_POINTS)
+    centroid = _regions_at(corners.mean(axis=1), segmentation)
+    lattice = np.einsum("sk,mkd->msd", FRACTION_POINTS, corners).reshape(-1, 3)
+    shares = _regions_at(lattice, segmentation).reshape(len(tets), len(FRACTION_POINTS))
+    counts = np.stack([(shares == r).sum(axis=1) for r in (1, 2, 3)], axis=1)
+    fractions = counts / len(FRACTION_POINTS)
     best = counts.max(axis=1, keepdims=True)
-    centroid = samples[:, 0]
     tied = counts == best
     regions = np.where(
         tied[np.arange(len(tets)), centroid - 1], centroid, np.argmax(counts, axis=1) + 1
@@ -253,6 +268,29 @@ def element_axes(
     return layers, _rotation(directions), cross_ply
 
 
+def region_axes(
+    centroids: np.ndarray,
+    layers: np.ndarray,
+    cross_ply: np.ndarray,
+    fractions: np.ndarray,
+    segmentation: Segmentation,
+) -> np.ndarray:
+    """(M, 3, 3, 3): the axes of each region (WALL, SOLID, INFILL) in each element, as
+    :func:`element_axes` gives them to an element of that region. Wall axes are only
+    worked out where the element holds some wall (elsewhere: x)."""
+    settings = segmentation.settings
+    n = len(centroids)
+    wall = np.tile(_angle(0.0), (n, 1))
+    for layer in np.unique(layers[fractions[:, 0] > 0]):
+        members = np.flatnonzero((fractions[:, 0] > 0) & (layers == layer))
+        edges = _edges(segmentation.layers[layer].outline)
+        wall[members] = _segment_directions(centroids[members, :2], edges)
+    solid = _angle([settings.solid_direction(int(k)) for k in layers])
+    solid[cross_ply] = _angle(settings.solid_direction(0))
+    infill = np.tile(_angle(settings.infill_direction), (n, 1))
+    return np.stack([_rotation(wall), _rotation(solid), _rotation(infill)], axis=1)
+
+
 def build_tetmesh(
     mesh: trimesh.Trimesh,
     segmentation: Segmentation,
@@ -264,8 +302,13 @@ def build_tetmesh(
     regions, fractions = element_regions(nodes, tets, segmentation)
     corners = nodes[tets]
     heights = np.ptp(corners[:, :, 2], axis=1)
-    layers, axes, cross_ply = element_axes(corners.mean(axis=1), regions, segmentation, heights)
-    return TetMesh(nodes, tets, regions, layers, axes, fractions, cross_ply), notes
+    centroids = corners.mean(axis=1)
+    layers, axes, cross_ply = element_axes(centroids, regions, segmentation, heights)
+    # Cross-ply is a property of the element's height: the solid share of any element
+    # spanning two layers holds both directions.
+    tall = heights >= CROSS_PLY_LAYERS * segmentation.settings.layer_height - 1e-9
+    own = region_axes(centroids, layers, tall, fractions, segmentation)
+    return TetMesh(nodes, tets, regions, layers, axes, fractions, cross_ply, own, tall), notes
 
 
 def check_tetmesh(tetmesh: TetMesh, solid_volume: float) -> list[str]:

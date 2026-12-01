@@ -1,0 +1,6 @@
+# A simulação segue a configuração do projeto. Exceções: os textos em português usam
+# ×, «» e –, e os prompts para o LLM são linhas longas de propósito.
+extend = "../pyproject.toml"
+
+[lint.per-file-ignores]
+"*.py" = ["RUF001", "RUF002", "RUF003", "E501"]

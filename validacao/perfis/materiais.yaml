@@ -1,0 +1,26 @@
+materials:
+- id: iso
+  name: Isotropic reference (validation only)
+  model_type: linear_orthotropic
+  density: 1.24 g/cm^3
+  elasticity:
+    E1: 3000.0 MPa
+    E2: 3000.0 MPa
+    E3: 3000.0 MPa
+    G12: 1153.8461538461538 MPa
+    G13: 1153.8461538461538 MPa
+    G23: 1153.8461538461538 MPa
+    nu12: 0.3
+    nu13: 0.3
+    nu23: 0.3
+  strength:
+    Xt: 50 MPa
+    Xc: 50 MPa
+    Yt: 50 MPa
+    Yc: 50 MPa
+    Zt: 50 MPa
+    Zc: 50 MPa
+    R: 50 MPa
+    S: 50 MPa
+    T: 50 MPa
+  interlayer_bond_factor: 1.0

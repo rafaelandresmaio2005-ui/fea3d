@@ -144,6 +144,8 @@ class ProfileLibrary:
 
     profiles: dict[tuple[str, str], list[Profile]] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
+    #: Version of each vendor's system presets loaded (e.g. BBL: (2, 9, 0, 89)).
+    vendor_versions: dict[str, tuple[int, ...]] = field(default_factory=dict)
 
     # ----- loading -----
 
@@ -303,6 +305,7 @@ def load_slicer(
                 sources[vendor] = root
     for vendor, root in sorted(sources.items()):
         library.add_vendor_folder(root / vendor, vendor)
+        library.vendor_versions[vendor] = vendor_version(root, vendor)
     if user is not None and user.is_dir():
         library.add_user_folder(user)
     return library

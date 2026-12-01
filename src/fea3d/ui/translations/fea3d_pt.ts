@@ -4,6 +4,82 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>Update</source>
+        <translation>Atualizar</translation>
+    </message>
+    <message>
+        <source>Downloading FEA3D {0}…</source>
+        <translation>A descarregar o FEA3D {0}…</translation>
+    </message>
+    <message>
+        <source>Send feedback…</source>
+        <translation>Enviar comentário…</translation>
+    </message>
+    <message>
+        <source>Check for updates</source>
+        <translation>Procurar atualizações</translation>
+    </message>
+    <message>
+        <source>Licence…</source>
+        <translation>Licença…</translation>
+    </message>
+    <message>
+        <source>Licence</source>
+        <translation>Licença</translation>
+    </message>
+    <message>
+        <source>Your licence does not include reports.</source>
+        <translation>A tua licença não inclui relatórios.</translation>
+    </message>
+    <message>
+        <source>Plan: {0}</source>
+        <translation>Plano: {0}</translation>
+    </message>
+    <message>
+        <source>Valid until {0}</source>
+        <translation>Válida até {0}</translation>
+    </message>
+    <message>
+        <source>Licence key:</source>
+        <translation>Chave da licença:</translation>
+    </message>
+    <message>
+        <source>Licence installed.</source>
+        <translation>Licença instalada.</translation>
+    </message>
+    <message>
+        <source>This is the beta: every feature is on, no licence needed.</source>
+        <translation>Esta é a versão beta: tudo está ligado e não é precisa licença.</translation>
+    </message>
+    <message>
+        <source>FEA3D is up to date.</source>
+        <translation>O FEA3D está atualizado.</translation>
+    </message>
+    <message>
+        <source>FEA3D {0} is out.</source>
+        <translation>Saiu o FEA3D {0}.</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <translation>Descarregar</translation>
+    </message>
+    <message>
+        <source>Send feedback</source>
+        <translation>Enviar comentário</translation>
+    </message>
+    <message>
+        <source>What happened, or what would you change?</source>
+        <translation>O que aconteceu, ou o que mudarias?</translation>
+    </message>
+    <message>
+        <source>A zip goes to your Desktop: this text, the log, the results summary.</source>
+        <translation>Vai um zip para a tua Secretária: este texto, o registo e o resumo dos resultados.</translation>
+    </message>
+    <message>
+        <source>Saved {0}. Send it to us.</source>
+        <translation>Gravado {0}. Envia-no-lo.</translation>
+    </message>
+    <message>
         <source>between {0} and {1}</source>
         <translation>entre {0} e {1}</translation>
     </message>
@@ -377,6 +453,74 @@
 </context>
 <context>
     <name>LoadCasePanel</name>
+    <message>
+        <source>New material…</source>
+        <translation>Novo material…</translation>
+    </message>
+    <message>
+        <source>Your licence does not include this. Help &gt; Licence.</source>
+        <translation>A tua licença não inclui isto. Ajuda › Licença.</translation>
+    </message>
+    <message>
+        <source>Temperature</source>
+        <translation>Temperatura</translation>
+    </message>
+    <message>
+        <source>Temperature the part works at.</source>
+        <translation>Temperatura a que a peça trabalha.</translation>
+    </message>
+    <message>
+        <source>Humidity</source>
+        <translation>Humidade</translation>
+    </message>
+    <message>
+        <source>Relative humidity around it.</source>
+        <translation>Humidade relativa à volta dela.</translation>
+    </message>
+    <message>
+        <source>Calibrate from tests…</source>
+        <translation>Calibrar a partir de ensaios…</translation>
+    </message>
+    <message>
+        <source>In service: stiffness ×{0:.2f}, strength ×{1:.2f} (provisional).</source>
+        <translation>Em serviço: rigidez ×{0:.2f}, resistência ×{1:.2f} (provisório).</translation>
+    </message>
+    <message>
+        <source>No sliced G-code yet</source>
+        <translation>Ainda sem G-code fatiado</translation>
+    </message>
+    <message>
+        <source>Sliced G-code</source>
+        <translation>G-code fatiado</translation>
+    </message>
+    <message>
+        <source>G-code (*.gcode *.gcode.3mf)</source>
+        <translation>G-code (*.gcode *.gcode.3mf)</translation>
+    </message>
+    <message>
+        <source>Level</source>
+        <translation>Nível</translation>
+    </message>
+    <message>
+        <source>N1 rebuilds the regions from the settings; N2 uses the sliced G-code.</source>
+        <translation>O N1 reconstrói as regiões a partir das definições; o N2 usa o G-code fatiado, linha a linha.</translation>
+    </message>
+    <message>
+        <source>Layer healing</source>
+        <translation>Ligação entre camadas</translation>
+    </message>
+    <message>
+        <source>N2: weaken the layer interfaces by how hot they welded (indicative).</source>
+        <translation>N2: enfraquece as interfaces entre camadas conforme a temperatura a que soldaram (indicativo).</translation>
+    </message>
+    <message>
+        <source>G-code…</source>
+        <translation>G-code…</translation>
+    </message>
+    <message>
+        <source>Choose the sliced G-code for N2: G-code… in the panel.</source>
+        <translation>Escolhe o G-code fatiado para o N2: G-code… no painel.</translation>
+    </message>
     <message>
         <source>Recommend settings…</source>
         <translation>Recomendar definições…</translation>
@@ -1020,6 +1164,10 @@ Deslocamento {3}
 <context>
     <name>View3D</name>
     <message>
+        <source>Drag to turn · scroll to zoom · Shift+click adds faces · Alt+click picks only the flat part</source>
+        <translation>Arraste para rodar, use a roda para aproximar, Shift+clique junta faces e Alt+clique escolhe só a parte plana</translation>
+    </message>
+    <message>
         <source>Isometric view</source>
         <translation>Vista isométrica</translation>
     </message>
@@ -1378,6 +1526,132 @@ Deslocamento {3}
     <message>
         <source>Saved {0}. Open it in Bambu Studio or Orca Slicer and slice it.</source>
         <translation>Gravado {0}. Abre-o no Bambu Studio ou no Orca Slicer e fatia-o.</translation>
+    </message>
+</context>
+<context>
+    <name>CalibrationDialog</name>
+    <message>
+        <source>Calibrate a material</source>
+        <translation>Calibrar um material</translation>
+    </message>
+    <message>
+        <source>Choose the tensile tests of each direction (CSV files recorded on the bench). With 3 or more specimens per direction the material counts as calibrated, with its characteristic strengths.</source>
+        <translation>Escolhe os ensaios de tração de cada direção (ficheiros CSV gravados na bancada). Com 3 ou mais provetes por direção o material passa a calibrado, com as resistências características.</translation>
+    </message>
+    <message>
+        <source>Start from</source>
+        <translation>Partir de</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nome</translation>
+    </message>
+    <message>
+        <source>e.g. PLA, my brand, black</source>
+        <translation>ex.: PLA, a minha marca, preto</translation>
+    </message>
+    <message>
+        <source>Width, thickness, gauge (mm)</source>
+        <translation>Largura, espessura, comprimento útil (mm)</translation>
+    </message>
+    <message>
+        <source>Along the bead</source>
+        <translation>Ao longo do cordão</translation>
+    </message>
+    <message>
+        <source>Across the bead</source>
+        <translation>Através do cordão</translation>
+    </message>
+    <message>
+        <source>Across the layers (Z)</source>
+        <translation>Entre camadas (Z)</translation>
+    </message>
+    <message>
+        <source>Tests…</source>
+        <translation>Ensaios…</translation>
+    </message>
+    <message>
+        <source>Long-term load factor</source>
+        <translation>Fator de carga prolongada</translation>
+    </message>
+    <message>
+        <source>Ageing factor</source>
+        <translation>Fator de envelhecimento</translation>
+    </message>
+    <message>
+        <source>Tensile tests</source>
+        <translation>Ensaios de tração</translation>
+    </message>
+    <message>
+        <source>Tests (*.csv)</source>
+        <translation>Ensaios (*.csv)</translation>
+    </message>
+    <message>
+        <source>no tests</source>
+        <translation>sem ensaios</translation>
+    </message>
+    <message>
+        <source>{0} tests: E {1:.0f} MPa, strength {2:.1f} MPa</source>
+        <translation>{0} ensaios: E {1:.0f} MPa, resistência {2:.1f} MPa</translation>
+    </message>
+    <message>
+        <source> (characteristic {0:.1f})</source>
+        <translation> (característica {0:.1f})</translation>
+    </message>
+    <message>
+        <source>Choose the tests of at least one direction.</source>
+        <translation>Escolhe os ensaios de pelo menos uma direção.</translation>
+    </message>
+    <message>
+        <source>(calibrated)</source>
+        <translation>(calibrado)</translation>
+    </message>
+    <message>
+        <source>Cannot save</source>
+        <translation>Não foi possível gravar</translation>
+    </message>
+</context>
+<context>
+    <name>MaterialDialog</name>
+    <message>
+        <source>New material</source>
+        <translation>Novo material</translation>
+    </message>
+    <message>
+        <source>Start from</source>
+        <translation>Partir de</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nome</translation>
+    </message>
+    <message>
+        <source>e.g. PETG, brand X, from its datasheet</source>
+        <translation>ex.: PETG, marca X, da ficha técnica</translation>
+    </message>
+    <message>
+        <source>Density</source>
+        <translation>Densidade</translation>
+    </message>
+    <message>
+        <source>Elasticity (1 along the bead, 2 across, 3 in Z)</source>
+        <translation>Elasticidade (1 ao longo do cordão, 2 através, 3 em Z)</translation>
+    </message>
+    <message>
+        <source>Strength (t tension, c compression; R, S, T shear 23, 13, 12)</source>
+        <translation>Resistência (t tração, c compressão; R, S, T corte 23, 13, 12)</translation>
+    </message>
+    <message>
+        <source>Give the material a name.</source>
+        <translation>Dá um nome ao material.</translation>
+    </message>
+    <message>
+        <source>These constants are not physical: {0}</source>
+        <translation>Estas constantes não são físicas: {0}</translation>
+    </message>
+    <message>
+        <source>Cannot save</source>
+        <translation>Não foi possível gravar</translation>
     </message>
 </context>
 </TS>

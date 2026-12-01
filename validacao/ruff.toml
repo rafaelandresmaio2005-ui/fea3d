@@ -1,0 +1,2 @@
+# Scripts da validação de 29 nov (não são código da app): fora do ruff.
+exclude = ["*"]

@@ -152,3 +152,25 @@ def test_results_open_on_the_worst_case_and_switch(app, tmp_path):
     panel.case.setCurrentIndex(0)
     assert panel.summary["load_case"] == "Light"
     assert panel.folder == tmp_path / "cases" / "01"
+
+
+def test_level_n2_finds_the_gcode_and_asks_for_it(panel, tmp_path):
+    project = tmp_path / "bracket.3mf"
+    project.write_bytes(b"x")
+    panel.set_object(project, 1)
+    assert panel.gcode is None
+    panel.add_item("fixed", triangles=top(panel.surface))
+    panel.add_item("force", value=(0, 0, -5), triangles=top(panel.surface))
+    panel.level.setCurrentIndex(panel.level.findData("n2"))
+    assert not panel.size_row.isEnabled()
+    assert panel.problems()[0] == "Choose the sliced G-code for N2: G-code… in the panel."
+    sliced = tmp_path / "bracket_plate_1.gcode.3mf"
+    sliced.write_bytes(b"x")
+    assert panel.find_gcode() == sliced
+    panel.set_gcode(sliced)
+    panel.healing.setChecked(True)
+    assert panel.problems() == []
+    request = panel.request()
+    assert request.level == "n2"
+    assert request.gcode == str(sliced)
+    assert request.healing

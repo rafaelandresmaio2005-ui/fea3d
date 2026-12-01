@@ -81,6 +81,25 @@ class SurfaceMesh:
         order = breadth_first_order(graph, seed, directed=False, return_predecessors=False)
         return np.sort(order)
 
+    def grow_flat(self, seed: int, max_angle_deg: float = 5.0) -> np.ndarray:
+        """Triangles reachable from ``seed`` that all face the same way as it.
+
+        Unlike :meth:`grow_face`, the limit compares each triangle with the seed, so a
+        flat wall stops where a rounded corner starts to turn away from it.
+        """
+        if not 0 <= seed < self.n_triangles:
+            raise IndexError(f"triangle {seed} does not exist (mesh has {self.n_triangles})")
+        normals = self.mesh.face_normals
+        facing = normals @ normals[seed] >= np.cos(np.radians(max_angle_deg))
+        pairs = self.mesh.face_adjacency
+        same = pairs[facing[pairs[:, 0]] & facing[pairs[:, 1]]]
+        n = self.n_triangles
+        graph = coo_matrix(
+            (np.ones(len(same), dtype=np.int8), (same[:, 0], same[:, 1])), shape=(n, n)
+        ).tocsr()
+        order = breadth_first_order(graph, seed, directed=False, return_predecessors=False)
+        return np.sort(order)
+
     def describe(self, triangles: np.ndarray) -> FaceSelection:
         triangles = np.unique(np.asarray(triangles, dtype=np.int64))
         if triangles.size == 0:

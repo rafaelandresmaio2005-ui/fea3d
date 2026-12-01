@@ -16,6 +16,9 @@ A versão de referência da especificação é a online, editável: https://clau
 | `examples/` | Projeto de exemplo em YAML (`bracket_project.yaml`, usado pelos testes) e uma placa com furo em STL para o seletor de faces |
 | `pyproject.toml` | Pacote, dependências e configuração do ruff e do pytest |
 | `.github/workflows/ci.yml` | CI no GitHub Actions: instala com `setup_mac.sh` e corre ruff e pytest em macOS arm64 |
+| `LICENSE` | GNU AGPL-3.0 (ver abaixo) |
+
+**Licença:** o FEA3D é software livre, sob a [GNU Affero General Public License v3.0 ou posterior](LICENSE). Pode ser usado, estudado, alterado e distribuído; quem distribuir uma versão alterada, ou a oferecer como serviço pela rede, tem de publicar o código dela sob a mesma licença. As licenças comerciais (Keygen, pedido 40) continuam possíveis: o autor pode também licenciar o código noutros termos (licença dupla). Os ícones Lucide (ISC) e o tipo de letra Inter (SIL OFL) mantêm as suas licenças, junto aos ficheiros.
 
 ## Mudanças desde a cópia da especificação
 
@@ -331,7 +334,54 @@ A versão de referência da especificação é a online, editável: https://clau
 - **Cicatrização e ligação entre camadas (pedido 35):** `fea3d.core.thermal.healing` e o comando `fea3d-thermal placa.gcode.3mf [--vtu saída.vtp]`.
   - O grau de cicatrização χ da interface debaixo de cada voxel é (∫ dt / t_rep(T))^¼, até 1, só acima de Tg. A temperatura da interface é a média das duas camadas. t_rep(T) = t_ref · a_T, com a_T de WLF ou de Arrhenius (modelo de reptação de de Gennes e Wool & O'Connor).
   - χ entra no material: a resistência entre camadas (Zt e corte em Z) é multiplicada por χ, e a rigidez em Z por s0 + (1 − s0)·χ (s0 = 0,8: uma má ligação perde resistência muito antes de perder rigidez). O N2 já aceita χ por voxel (`voxel_stiffness(..., bond=χ)`).
-  - Os parâmetros (t_rep = 0,05 s a 220 °C, constantes de WLF, s0) são indicativos até à calibração do pedido 36.
+  - O WLF usa as constantes universais referidas a Tg (17,44 e 51,6), com t_rep de referência por plástico (`PRESETS`: PLA, PETG, ABS, ASA; `--plastic`). Os valores são indicativos até à calibração.
+  - Na placa da P2S (ABS): 523 mil voxels e 60 min de impressão simulados em 15 min. Deu χ médio de 0,12. É baixo; o passo explícito de 0,3 s não acompanha os primeiros instantes depois de cada camada ser posta. Fica para afinar com ensaios.
+
+- **N2 na app:** no painel Estudo, **Malha e solver › Nível** escolhe N1 ou N2.
+  - O N2 analisa o plástico do G-code fatiado (procurado ao lado do 3MF, ou em **G-code…**) voxel a voxel, com os mesmos casos de carga e os mesmos resultados do N1.
+  - Com **Ligação entre camadas** (avançado), as interfaces ficam mais fracas pela sua cicatrização (pedido 35).
+  - O N2 usa a orientação e as definições do G-code e ainda não tem parafusos.
+  - `fea3d.compute.n2`; a tensão nos cordões é a da voxel dividida pela fração de plástico.
+
+- **Calibração de materiais (pedido 36):**
+  - Os materiais guardam as constantes medidas (média, desvio, número de provetes e valor característico) e fatores de redução (carga prolongada, envelhecimento, modelo).
+  - No painel, **Calibrar a partir de ensaios…** abre o assistente: material de partida, tamanho dos provetes e os CSV de cada direção (ao longo do cordão, através do cordão, entre camadas).
+  - Com 3 ou mais provetes nas três direções o material fica calibrado, com as resistências características vezes os fatores de redução. O material calibrado vai para a biblioteca do utilizador (`~/Library/Application Support/FEA3D/materials.yaml`), que a app lê depois da de origem; na lista aparece com ✓.
+  - `fea3d.core.materials.calibration`.
+
+- **Temperatura de serviço e humidade (pedido 37):**
+  - Cada material tem pontos de rigidez e resistência relativas em função da temperatura e da humidade relativa, interpolados entre si.
+  - Na biblioteca os valores são **provisórios**, da ordem dos publicados: por exemplo, o PLA perde metade da rigidez a 55 °C e quase tudo perto dos 60 °C (Tg).
+  - No painel, **Temperatura** e **Humidade** na caixa Material. O cálculo usa o material nessas condições e diz o fator nas notas.
+
+- **Coeficiente de segurança em intervalo e validação (pedido 38):**
+  - Com um material calibrado, o intervalo do coeficiente de segurança vem da dispersão medida das resistências: ±1,645 CoV, com o mínimo de ±10 % do próprio modelo. Sem calibração continua ±30 %.
+  - `fea3d-validate casos.yaml` compara a carga de rotura prevista (carga aplicada × coeficiente de segurança) com a medida na bancada, caso a caso. Por material, dá a razão medido/previsto e quantas roturas caíram no intervalo. Falta o critério do pedido: peças reais partidas.
+
+- **Empacotamento macOS (pedido 39):** `packaging/macos/build.sh`.
+  - Faz a app com PyInstaller (`fea3d.spec`: arm64, macOS 14+, abre ficheiros .3mf) e verifica que arranca.
+  - Com `DEVELOPER_ID` assina-a com hardened runtime (`entitlements.plist`: JIT para o numba). Com `NOTARY_PROFILE` notariza-a e agrafa o .dmg.
+  - Falta a conta Apple Developer. A compilação ainda não foi corrida (o PyInstaller não está instalado no ambiente).
+
+- **Licenças (pedido 40):** `fea3d.licensing`.
+  - Chaves Keygen assinadas com Ed25519, verificadas sem internet (verificação Ed25519 em Python puro, testada com os vetores do RFC 8032). Há ativação da máquina pela API do Keygen e funcionalidades por plano (`PLANS`).
+  - **Enquanto não houver a chave pública do produto, a app é a beta: tudo ligado, sem licença.** Falta a conta Keygen e decidir os planos e o preço.
+
+- **Atualizações (pedido 41):** `fea3d.updates`. Três segundos depois de abrir, a app lê em segundo plano um feed JSON (`{"version", "url", "notes"}`). Se houver versão nova, mostra um aviso com **Descarregar**; também em Ajuda › Procurar atualizações. Sem feed (falta o site de downloads), não faz nada.
+
+- **Comentários do beta e versão 1.0.0 (pedido 42):**
+  - **Ajuda › Enviar comentário…** grava na Secretária um zip com o texto, a versão, o Mac, o registo e o resumo dos resultados, nunca a peça. O utilizador envia-o por onde quiser.
+  - A versão passa a 1.0.0.
+
+- **Instalador, ícone, materiais próprios e eixos (pedidos do Rafael, 29 nov. 2026):**
+  - **App para macOS:** `bash packaging/macos/build.sh` faz `dist/FEA3D.app` (PyInstaller, arm64, cerca de 1 GB) e `dist/FEA3D-<versão>.dmg`. No .dmg, a app aparece ao lado de um atalho para Aplicações: instala-se arrastando-a para lá.
+    - Construída e testada neste Mac: arranca e abre o `travel_case.3mf`.
+    - Sem assinatura, o macOS pede, da primeira vez, botão direito › Abrir. Com a conta Apple Developer, o mesmo script assina-a e notariza-a.
+  - **Atualizar:** o aviso "Saiu o FEA3D X" tem **Atualizar**. Descarrega o instalador novo para Transferências e abre-o. No Mac arrasta-se a app nova por cima da antiga em Aplicações; no Windows o instalador substitui a versão anterior.
+  - **Windows:** `packaging/windows/build.ps1` (PyInstaller e Inno Setup, x64) faz `FEA3D-<versão>-setup.exe`. Instala em Programas, cria atalhos e associa os .3mf; correr um instalador mais novo atualiza por cima. **Ainda não foi construído nem experimentado:** precisa de um PC com Windows. Os dados do utilizador ficam em `%APPDATA%\FEA3D` (`fea3d.paths`).
+  - **Ícone:** `src/fea3d/ui/assets/icon.svg`, desenho próprio (uma peça em camadas com o mapa de cores e a carga), no índigo da app. `python packaging/macos/make_icon.py` faz o `FEA3D.icns` (Mac) e o `FEA3D.ico` (Windows).
+  - **Novo material…** (caixa Material): parte de um material da biblioteca e deixa escrever as constantes elásticas, as resistências e a densidade, por exemplo da ficha técnica do filamento. Recusa constantes que não são físicas (rigidez que não é definida positiva) e grava na biblioteca do utilizador, como não calibrado.
+  - Os eixos XYZ voltaram ao canto inferior esquerdo da vista 3D, com as cores dos eixos da placa: X vermelho, Y verde, Z azul.
 
 ## Instalar o ambiente
 

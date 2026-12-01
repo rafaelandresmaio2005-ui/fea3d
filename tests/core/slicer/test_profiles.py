@@ -239,6 +239,17 @@ def test_system_presets_give_the_settings_of_a_real_project():
     project holds, except the ones the user changed (different_settings_to_system)."""
     project = json.loads(zipfile.ZipFile(SAMPLE).read("Metadata/project_settings.config"))
     library = INSTALLED["bambu"]
+    # Bambu Studio updates its system presets (G-code templates, filament values) with
+    # each release. A project keeps the values of the release that saved it, so only
+    # presets of that same release can give them back.
+    saved = tuple(int(n) for n in project["version"].split("."))
+    installed = library.vendor_versions.get("BBL", (0,))
+    if installed[:2] != saved[:2]:
+        pytest.skip(
+            f"the sample was saved by Bambu Studio {project['version']}, the presets here are "
+            f"{'.'.join(f'{n:02d}' for n in installed)}: save amostras/travel_case.3mf again "
+            "in the installed Bambu Studio"
+        )
     values = library.project_settings(
         project["printer_settings_id"],
         project["print_settings_id"],

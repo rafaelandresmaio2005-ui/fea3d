@@ -1,0 +1,4 @@
+[
+  {"acao": "clicar", "dica": "Preferências…", "papel": "Button"},
+  {"acao": "concluir", "resposta": "sonda"}
+]

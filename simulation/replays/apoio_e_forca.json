@@ -1,0 +1,13 @@
+[
+  {"acao": "clicar", "face": [1, 0, 0]},
+  {"acao": "clicar", "nome": "Apoios", "papel": "ButtonMenu"},
+  {"acao": "clicar", "nome": "Encastrado", "papel": "MenuItem"},
+  {"acao": "clicar", "nome": "OK", "papel": "Button"},
+  {"acao": "clicar", "face": [0, 0, 1]},
+  {"acao": "clicar", "nome": "Cargas", "papel": "ButtonMenu"},
+  {"acao": "clicar", "nome": "Força", "papel": "MenuItem"},
+  {"acao": "clicar", "nome": "", "papel": "SpinBox"},
+  {"acao": "tecla", "teclas": "Cmd+A"},
+  {"acao": "escrever", "texto": "10"},
+  {"acao": "clicar", "nome": "OK", "papel": "Button"}
+]
